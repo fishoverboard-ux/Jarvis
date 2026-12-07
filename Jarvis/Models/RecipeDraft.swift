@@ -26,6 +26,7 @@ struct RecipeDraft: Hashable, Identifiable {
         totalTime = imported.totalTime ?? ""
         ingredientsText = imported.ingredients.joined(separator: "\n")
         stepsText = imported.steps.joined(separator: "\n\n")
+        notes = imported.notes ?? ""
         warning = imported.warning
     }
 

@@ -60,15 +60,6 @@ struct JarvisShortcuts: AppShortcutsProvider {
             shortTitle: "Today's Meals",
             systemImageName: "fork.knife"
         )
-        AppShortcut(
-            intent: SaveRecipeIntent(),
-            phrases: [
-                "Save a recipe to \(.applicationName)",
-                "Save recipe in \(.applicationName)",
-            ],
-            shortTitle: "Save Recipe",
-            systemImageName: "book"
-        )
     }
 
     static let shortcutTileColor: ShortcutTileColor = .teal

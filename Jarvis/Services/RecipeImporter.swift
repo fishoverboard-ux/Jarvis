@@ -9,6 +9,7 @@ struct ImportedRecipe: Sendable {
     var servings: String?
     var totalTime: String?
     var imageURL: String?
+    var notes: String?
     var sourceURL: String
     /// Shown to the user when Jarvis had to guess.
     var warning: String?
@@ -23,19 +24,24 @@ struct ImportedRecipe: Sendable {
 enum RecipeImportError: LocalizedError {
     case noLink
     case couldNotDownload
+    case nothingFound
 
     var errorDescription: String? {
         switch self {
         case .noLink: return "That doesn't look like a link. Copy the link from the share button and paste it here."
-        case .couldNotDownload: return "Jarvis couldn't open that page. Check your internet connection, or add the recipe by hand."
+        case .couldNotDownload: return "Jarvis couldn't open that link. Check your internet connection and try again."
+        case .nothingFound: return "Jarvis couldn't see anything in that post. If it's a private account, save the video to Photos and choose it instead."
         }
     }
 }
 
+/// Status updates while importing, e.g. "Listening to the video…"
+typealias ImportProgress = @MainActor (String) -> Void
+
 enum RecipeImporter {
     private static let safariUserAgent =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
-    /// Instagram only shares post captions with link-preview robots.
+    /// Instagram only shares post captions and video links with link-preview robots.
     private static let previewUserAgent = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
 
     private static let socialHosts = ["youtube.com", "youtu.be", "instagram.com", "tiktok.com", "facebook.com",
@@ -49,47 +55,86 @@ enum RecipeImporter {
         return nil
     }
 
-    static func importRecipe(from text: String) async throws -> ImportedRecipe {
+    static func importRecipe(from text: String, progress: @escaping ImportProgress = { _ in }) async throws -> ImportedRecipe {
         guard let url = firstLink(in: text) else { throw RecipeImportError.noLink }
         let host = url.host?.lowercased() ?? ""
         if host.contains("youtube.com") || host.contains("youtu.be") {
-            return try await importYouTube(url)
+            return try await importYouTube(url, progress: progress)
         }
         if host.contains("instagram.com") || host.contains("tiktok.com") || host.contains("facebook.com") {
-            return try await importSocialPost(url)
+            return try await importSocialPost(url, progress: progress)
         }
-        return try await importWebPage(url)
+        return try await importWebPage(url, progress: progress)
     }
 
-    // MARK: - Recipe blogs
+    /// A video saved to Photos or Files (e.g. a downloaded reel or a screen recording).
+    static func importVideoFile(_ fileURL: URL, progress: @escaping ImportProgress = { _ in }) async throws -> ImportedRecipe {
+        guard APIKeyStore.hasKey else { throw ClaudeRecipeError.noKey }
+        var evidence = RecipeEvidence(sourceURL: "", kind: "video")
+        await progress("Looking through the video…")
+        evidence.images = await VideoAnalyzer.frames(from: fileURL)
+        await progress("Listening to the video…")
+        evidence.transcript = await VideoAnalyzer.transcript(from: fileURL)
+        await progress("Writing up the recipe…")
+        var recipe = try await ClaudeRecipeWriter.write(evidence)
+        recipe.sourceURL = ""
+        return recipe
+    }
 
-    static func importWebPage(_ url: URL) async throws -> ImportedRecipe {
+    // MARK: - Recipe websites
+
+    static func importWebPage(_ url: URL, progress: @escaping ImportProgress) async throws -> ImportedRecipe {
+        await progress("Opening the page…")
         let html = try await fetch(url)
-        if var recipe = JSONLDRecipeParser.parse(html: html, sourceURL: url.absoluteString) {
+        // Most recipe sites include the exact recipe card: use it word for word.
+        if var recipe = JSONLDRecipeParser.parse(html: html, sourceURL: url.absoluteString), !recipe.ingredients.isEmpty {
             if recipe.imageURL == nil { recipe.imageURL = HTMLTools.meta("og:image", in: html) }
             return recipe
         }
+        let title = HTMLTools.meta("og:title", in: html) ?? HTMLTools.title(in: html)
+        let image = HTMLTools.meta("og:image", in: html)
+        if APIKeyStore.hasKey {
+            var evidence = RecipeEvidence(sourceURL: url.absoluteString, kind: "recipe website")
+            evidence.title = title
+            evidence.pageText = pageText(from: html)
+            evidence.imageURL = image
+            await progress("Writing up the recipe…")
+            return try await ClaudeRecipeWriter.write(evidence)
+        }
         var recipe = ImportedRecipe(sourceURL: url.absoluteString)
-        recipe.title = HTMLTools.meta("og:title", in: html) ?? HTMLTools.title(in: html) ?? "Untitled recipe"
-        recipe.imageURL = HTMLTools.meta("og:image", in: html)
+        recipe.title = title ?? "Untitled recipe"
+        recipe.imageURL = image
         let description = HTMLTools.meta("og:description", in: html) ?? HTMLTools.meta("description", in: html) ?? ""
         let parsed = CaptionParser.parse(description)
         recipe.ingredients = parsed.ingredients
         recipe.steps = parsed.steps
-        recipe.summary = description.isEmpty ? nil : description
-        recipe.warning = "This page doesn't have a standard recipe card, so Jarvis couldn't read it fully. Please check and fill in the ingredients and steps."
+        recipe.summary = description.nilIfEmpty
+        recipe.warning = ClaudeRecipeError.noKey.errorDescription
         return recipe
+    }
+
+    /// Readable text of a page, without menus, scripts and adverts' code.
+    static func pageText(from html: String) -> String {
+        var t = html
+        for tag in ["script", "style", "noscript", "svg", "nav", "header", "footer", "form", "iframe"] {
+            t = t.replacingOccurrences(of: "<\(tag)\\b[^>]*>.*?</\(tag)>", with: " ", options: [.regularExpression, .caseInsensitive])
+        }
+        t = t.replacingOccurrences(of: "<(br|/p|/li|/h[1-6]|/div|/tr)\\b[^>]*>", with: "\n", options: [.regularExpression, .caseInsensitive])
+        t = HTMLTools.clean(t)
+        t = t.replacingOccurrences(of: "\\n\\s*\\n+", with: "\n", options: .regularExpression)
+        return String(t.prefix(60_000))
     }
 
     // MARK: - YouTube
 
-    static func importYouTube(_ original: URL) async throws -> ImportedRecipe {
+    static func importYouTube(_ original: URL, progress: @escaping ImportProgress) async throws -> ImportedRecipe {
         let url = normalisedYouTubeURL(original)
+        await progress("Opening the video…")
         // The cookies skip YouTube's UK/EU cookie consent page.
         let html = try await fetch(url, cookies: "SOCS=CAI; CONSENT=YES+1")
-        var recipe = ImportedRecipe(sourceURL: original.absoluteString)
-        recipe.title = HTMLTools.meta("og:title", in: html) ?? HTMLTools.title(in: html)?.replacingOccurrences(of: " - YouTube", with: "") ?? "YouTube recipe"
-        recipe.imageURL = HTMLTools.meta("og:image", in: html)
+        let title = HTMLTools.meta("og:title", in: html)
+            ?? HTMLTools.title(in: html)?.replacingOccurrences(of: " - YouTube", with: "")
+        let thumbnail = HTMLTools.meta("og:image", in: html)
 
         var description = ""
         if let raw = HTMLTools.firstMatch("\"shortDescription\":\"((?:[^\"\\\\]|\\\\.)*)\"", in: html),
@@ -98,7 +143,28 @@ enum RecipeImporter {
         } else {
             description = HTMLTools.meta("og:description", in: html) ?? ""
         }
-        return await finish(recipe, caption: description, platform: "video description")
+
+        // Creators often link the full written recipe: use it word for word.
+        if let linked = await linkedWrittenRecipe(in: description, sourceURL: original.absoluteString, fallbackImage: thumbnail, progress: progress) {
+            return linked
+        }
+
+        guard APIKeyStore.hasKey else {
+            return captionOnly(sourceURL: original.absoluteString, title: title, image: thumbnail, caption: description)
+        }
+
+        var evidence = RecipeEvidence(sourceURL: original.absoluteString, kind: "YouTube video")
+        evidence.title = title
+        evidence.caption = description
+        evidence.imageURL = thumbnail
+        await progress("Reading the video's captions…")
+        evidence.transcript = await youTubeCaptions(in: html)
+        if let thumbnail, let thumbURL = URL(string: thumbnail),
+           let data = try? await fetchData(thumbURL), let jpeg = VideoAnalyzer.normalisedJPEG(data) {
+            evidence.images = [jpeg]
+        }
+        await progress("Writing up the recipe…")
+        return try await ClaudeRecipeWriter.write(evidence)
     }
 
     private static func normalisedYouTubeURL(_ url: URL) -> URL {
@@ -115,6 +181,24 @@ enum RecipeImporter {
         return url
     }
 
+    /// The video's subtitles (the creator's, or YouTube's automatic ones).
+    private static func youTubeCaptions(in html: String) async -> String? {
+        let tracks = HTMLTools.matches("\"baseUrl\":\"(https://www\\.youtube\\.com/api/timedtext[^\"]*)\".{0,600}?\"languageCode\":\"([a-zA-Z-]+)\"", in: html)
+        let options = tracks.compactMap { match -> (url: String, language: String)? in
+            guard match.count > 2, let raw = match[1], let language = match[2], let url = decodeJSONString(raw) else { return nil }
+            return (url, language)
+        }
+        guard let track = options.first(where: { $0.language.hasPrefix("en") }) ?? options.first,
+              let url = URL(string: track.url),
+              let data = try? await fetchData(url),
+              let xml = String(data: data, encoding: .utf8) else { return nil }
+        let lines = HTMLTools.matches("<(?:text|p)\\b[^>]*>(.*?)</(?:text|p)>", in: xml)
+            .compactMap { $0.count > 1 ? $0[1] : nil }
+            .map { HTMLTools.clean(HTMLTools.decodeEntities($0)) }
+            .filter { !$0.isEmpty }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+
     private static func decodeJSONString(_ raw: String) -> String? {
         guard let data = "\"\(raw)\"".data(using: .utf8) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])) as? String
@@ -122,10 +206,10 @@ enum RecipeImporter {
 
     // MARK: - Instagram / TikTok / Facebook
 
-    static func importSocialPost(_ url: URL) async throws -> ImportedRecipe {
+    static func importSocialPost(_ url: URL, progress: @escaping ImportProgress) async throws -> ImportedRecipe {
+        await progress("Opening the post…")
         let html = try await fetch(url, userAgent: previewUserAgent)
-        var recipe = ImportedRecipe(sourceURL: url.absoluteString)
-        recipe.imageURL = HTMLTools.meta("og:image", in: html)
+        let image = HTMLTools.meta("og:image", in: html)
         var caption = HTMLTools.meta("og:description", in: html) ?? HTMLTools.meta("description", in: html) ?? ""
         // Instagram format: `123 likes, 4 comments - user on 1 May 2025: "caption"`
         if let range = caption.range(of: ": \"") ?? caption.range(of: ": “") {
@@ -133,9 +217,41 @@ enum RecipeImporter {
             caption = caption.trimmingCharacters(in: CharacterSet(charactersIn: "\"”. ").union(.whitespacesAndNewlines))
         }
         let firstLine = caption.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        let ogTitle = HTMLTools.meta("og:title", in: html)
-        recipe.title = shortTitle(from: firstLine) ?? ogTitle ?? "Saved recipe"
-        return await finish(recipe, caption: caption, platform: "post")
+        let title = shortTitle(from: firstLine) ?? HTMLTools.meta("og:title", in: html)
+
+        if let linked = await linkedWrittenRecipe(in: caption, sourceURL: url.absoluteString, fallbackImage: image, progress: progress) {
+            return linked
+        }
+
+        guard APIKeyStore.hasKey else {
+            return captionOnly(sourceURL: url.absoluteString, title: title, image: image, caption: caption)
+        }
+
+        let isReel = url.path.contains("/reel") || url.path.contains("/video") || url.path.contains("/tv/")
+        var evidence = RecipeEvidence(sourceURL: url.absoluteString, kind: isReel ? "Instagram reel (video)" : "social media post")
+        evidence.title = title
+        evidence.caption = caption
+        evidence.imageURL = image
+
+        let videoLink = HTMLTools.meta("og:video:secure_url", in: html) ?? HTMLTools.meta("og:video", in: html)
+        if let videoLink, let videoURL = URL(string: videoLink) {
+            evidence.kind = "Instagram reel (video)"
+            await progress("Downloading the video…")
+            if let file = try? await VideoAnalyzer.download(videoURL) {
+                defer { try? FileManager.default.removeItem(at: file) }
+                await progress("Looking through the video…")
+                evidence.images = await VideoAnalyzer.frames(from: file)
+                await progress("Listening to the video…")
+                evidence.transcript = await VideoAnalyzer.transcript(from: file)
+            }
+        }
+        if evidence.images.isEmpty, let image, let imageURL = URL(string: image),
+           let data = try? await fetchData(imageURL), let jpeg = VideoAnalyzer.normalisedJPEG(data) {
+            evidence.images = [jpeg]
+        }
+        guard evidence.hasContent else { throw RecipeImportError.nothingFound }
+        await progress("Writing up the recipe…")
+        return try await ClaudeRecipeWriter.write(evidence)
     }
 
     private static func shortTitle(from line: String?) -> String? {
@@ -149,38 +265,46 @@ enum RecipeImporter {
 
     // MARK: - Shared
 
-    /// Reads the caption, and if it links to a written recipe, uses that instead.
-    private static func finish(_ start: ImportedRecipe, caption: String, platform: String) async -> ImportedRecipe {
-        var recipe = start
+    /// If a caption links to a written recipe on a blog, read its recipe card.
+    private static func linkedWrittenRecipe(in caption: String, sourceURL: String, fallbackImage: String?, progress: @escaping ImportProgress) async -> ImportedRecipe? {
+        let candidates = HTMLTools.links(in: caption).filter { link in
+            let host = link.host?.lowercased() ?? ""
+            return !socialHosts.contains { host.contains($0) }
+        }
+        for link in candidates.prefix(3) {
+            await progress("Checking the linked recipe…")
+            if let html = try? await fetch(link),
+               var linked = JSONLDRecipeParser.parse(html: html, sourceURL: sourceURL),
+               !linked.ingredients.isEmpty {
+                linked.imageURL = linked.imageURL ?? fallbackImage
+                linked.notes = "Written recipe: \(link.absoluteString)"
+                return linked
+            }
+        }
+        return nil
+    }
+
+    /// Best effort without Claude: read the caption only.
+    private static func captionOnly(sourceURL: String, title: String?, image: String?, caption: String) -> ImportedRecipe {
+        var recipe = ImportedRecipe(sourceURL: sourceURL)
         let parsed = CaptionParser.parse(caption)
+        recipe.title = title ?? "Saved recipe"
+        recipe.imageURL = image
         recipe.ingredients = parsed.ingredients
         recipe.steps = parsed.steps
         recipe.summary = parsed.intro.prefix(3).joined(separator: "\n").nilIfEmpty
-
-        // Many creators link to the full written recipe on their blog.
-        if parsed.ingredients.count < 3 {
-            let candidates = HTMLTools.links(in: caption).filter { link in
-                let host = link.host?.lowercased() ?? ""
-                return !socialHosts.contains { host.contains($0) }
-            }
-            for link in candidates.prefix(3) {
-                if let html = try? await fetch(link),
-                   var linked = JSONLDRecipeParser.parse(html: html, sourceURL: start.sourceURL),
-                   !linked.ingredients.isEmpty {
-                    linked.imageURL = linked.imageURL ?? start.imageURL
-                    linked.summary = [linked.summary, "Written recipe: \(link.absoluteString)"].compactMap { $0 }.joined(separator: "\n\n")
-                    return linked
-                }
-            }
-        }
-
-        if recipe.ingredients.isEmpty {
-            recipe.warning = "Jarvis couldn't find a list of ingredients in this \(platform). Add them below, and they'll be ready for your shopping list."
-            if recipe.summary == nil, !caption.isEmpty { recipe.summary = String(caption.prefix(1500)) }
-        } else {
-            recipe.warning = "Jarvis read this from the \(platform), so give it a quick check."
-        }
+        recipe.warning = ClaudeRecipeError.noKey.errorDescription
         return recipe
+    }
+
+    private static func fetchData(_ url: URL) async throws -> Data {
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.setValue(safariUserAgent, forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw RecipeImportError.couldNotDownload
+        }
+        return data
     }
 
     private static func fetch(_ url: URL, userAgent: String = safariUserAgent, cookies: String? = nil) async throws -> String {

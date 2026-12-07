@@ -14,7 +14,9 @@
 		34FC5FAD1E2E364C1E4FCB22 = {isa = PBXBuildFile; fileRef = 844DF25781793F72DC1ED011 /* AddRecipeView.swift */; };
 		3650366FF5A00886607FDE90 = {isa = PBXBuildFile; fileRef = 0DCBE9F2A70F76C6D880081A /* ShoppingListView.swift */; };
 		3CB61A5E3E104ED14304FE7B = {isa = PBXBuildFile; fileRef = 901425F587F5622F8E6BA3F3 /* RecipeListView.swift */; };
+		4E02172161AFD767C10AE2F6 = {isa = PBXBuildFile; fileRef = C7C62918E0E8C0DB1AC452D1 /* SettingsView.swift */; };
 		64F6DE139556B8C79EADE1E1 = {isa = PBXBuildFile; fileRef = 903673DC77267344494B71A7 /* JSONLDRecipeParser.swift */; };
+		665777A54763490B6A330F71 = {isa = PBXBuildFile; fileRef = 2FDDE2C12475941F3A87BE17 /* VideoAnalyzer.swift */; };
 		6D4131E064F8A48136A09412 = {isa = PBXBuildFile; fileRef = 846F47C8E4BCD380ED0D12E4 /* HTMLTools.swift */; };
 		7B0D2964CEAE24D099FED5B7 = {isa = PBXBuildFile; fileRef = D8C635F3C92A7795805162A6 /* JarvisShortcuts.swift */; };
 		7B68659146E599A664E8FA40 = {isa = PBXBuildFile; fileRef = 29CB4DD9F0420B549FEB0F84 /* MealPlanEntry.swift */; };
@@ -26,6 +28,8 @@
 		9CAD9539FA1BC5D993ED6B9E = {isa = PBXBuildFile; fileRef = C1A81A0510E2CF4D546866A5 /* Recipe.swift */; };
 		A055CEC535B777F7A3D3B73C = {isa = PBXBuildFile; fileRef = C685C93C0A3A59FD70C3B2AA /* ShoppingIntents.swift */; };
 		A6A2B07EC552A171C7CB48E8 = {isa = PBXBuildFile; fileRef = 23A54DEDC61B1A4FC98E7A4C /* MealPlanView.swift */; };
+		A85740586B4832CCCD4588C9 = {isa = PBXBuildFile; fileRef = 68D2F71F717A675BBC9404B5 /* ClaudeRecipeWriter.swift */; };
+		AE6F9240B10AE40EE9D97D4F = {isa = PBXBuildFile; fileRef = AF875A025D2C77493EA6A78E /* APIKeyStore.swift */; };
 		B0237D3616875AAE4DBEE4A3 = {isa = PBXBuildFile; fileRef = D0D4344AB022A0DCEEAB2CF0 /* Assets.xcassets */; };
 		DF53D0A2CE7452397BB706C3 = {isa = PBXBuildFile; fileRef = 9727D4D78CDE46AB22FB467C /* CaptionParser.swift */; };
 		E118F55C0F2FDBFB8F957D47 = {isa = PBXBuildFile; fileRef = B4B470176B611BE63FD4481D /* RecipeDraft.swift */; };
@@ -37,6 +41,8 @@
 		261ED4569BB04FCDEE9FCF25 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeImporter.swift; sourceTree = "<group>"; };
 		29CB4DD9F0420B549FEB0F84 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealPlanEntry.swift; sourceTree = "<group>"; };
 		2EA36F0C4100E6FF11004778 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Persistence.swift; sourceTree = "<group>"; };
+		2FDDE2C12475941F3A87BE17 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoAnalyzer.swift; sourceTree = "<group>"; };
+		68D2F71F717A675BBC9404B5 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeRecipeWriter.swift; sourceTree = "<group>"; };
 		82E08542BBEC8FEDADED9471 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JarvisApp.swift; sourceTree = "<group>"; };
 		844DF25781793F72DC1ED011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddRecipeView.swift; sourceTree = "<group>"; };
 		846F47C8E4BCD380ED0D12E4 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLTools.swift; sourceTree = "<group>"; };
@@ -46,10 +52,12 @@
 		97B208DD1B8D8923D13D7971 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeDetailView.swift; sourceTree = "<group>"; };
 		9BED87D7F01CBEA43ADAA60A = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A974A3973CC992F70B771C05 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingItem.swift; sourceTree = "<group>"; };
+		AF875A025D2C77493EA6A78E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIKeyStore.swift; sourceTree = "<group>"; };
 		B4B470176B611BE63FD4481D = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeDraft.swift; sourceTree = "<group>"; };
 		B5264A3AE98DC3689FE37B7B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingList.swift; sourceTree = "<group>"; };
 		C1A81A0510E2CF4D546866A5 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recipe.swift; sourceTree = "<group>"; };
 		C685C93C0A3A59FD70C3B2AA = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingIntents.swift; sourceTree = "<group>"; };
+		C7C62918E0E8C0DB1AC452D1 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		CCE760E3512EE21CA367A218 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeIntents.swift; sourceTree = "<group>"; };
 		D0D4344AB022A0DCEEAB2CF0 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D8C635F3C92A7795805162A6 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JarvisShortcuts.swift; sourceTree = "<group>"; };
@@ -83,12 +91,15 @@
 				1D5F545FBA1B7116946BB4C6,
 			); sourceTree = "<group>"; };
 		64A31DAC7376B8992A6D7FEE = {isa = PBXGroup; children = (
+				AF875A025D2C77493EA6A78E,
 				9727D4D78CDE46AB22FB467C,
+				68D2F71F717A675BBC9404B5,
 				E671431147C0EDE70AB393C4,
 				846F47C8E4BCD380ED0D12E4,
 				903673DC77267344494B71A7,
 				261ED4569BB04FCDEE9FCF25,
 				B5264A3AE98DC3689FE37B7B,
+				2FDDE2C12475941F3A87BE17,
 			); path = Services; sourceTree = "<group>"; };
 		785A62F6730D915597ED2079 = {isa = PBXGroup; children = (
 				844DF25781793F72DC1ED011,
@@ -96,6 +107,7 @@
 				23A54DEDC61B1A4FC98E7A4C,
 				97B208DD1B8D8923D13D7971,
 				901425F587F5622F8E6BA3F3,
+				C7C62918E0E8C0DB1AC452D1,
 				0DCBE9F2A70F76C6D880081A,
 			); path = Views; sourceTree = "<group>"; };
 		8B8EBB986C1C85BD2A34925F = {isa = PBXGroup; children = (
@@ -179,17 +191,21 @@
 				9CAD9539FA1BC5D993ED6B9E,
 				E118F55C0F2FDBFB8F957D47,
 				10F49B699C3F9403FE06C8E6,
+				AE6F9240B10AE40EE9D97D4F,
 				DF53D0A2CE7452397BB706C3,
+				A85740586B4832CCCD4588C9,
 				8258CE070CCB8D61FB46E48A,
 				6D4131E064F8A48136A09412,
 				64F6DE139556B8C79EADE1E1,
 				227B86A5C176E4E16FC31569,
 				98E29A8141927F595052D04A,
+				665777A54763490B6A330F71,
 				34FC5FAD1E2E364C1E4FCB22,
 				8DC111CD997A20837253644E,
 				A6A2B07EC552A171C7CB48E8,
 				122D5442243038899605DF87,
 				3CB61A5E3E104ED14304FE7B,
+				4E02172161AFD767C10AE2F6,
 				3650366FF5A00886607FDE90,
 			); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
@@ -207,6 +223,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Jarvis;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jarvis listens to recipe videos so it can write the recipe down for you.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -293,6 +310,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Jarvis;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jarvis listens to recipe videos so it can write the recipe down for you.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

@@ -2,11 +2,26 @@ import AppIntents
 import Foundation
 import SwiftData
 
-/// Used by the "Save to Jarvis" shortcut in the share sheet: share a
-/// YouTube video, Instagram post or recipe page and it lands in the recipe book.
+/// Links waiting to be turned into recipes, handed over from the
+/// "Save to Jarvis" shortcut in the Share menu.
+@MainActor
+final class PendingImport: ObservableObject {
+    static let shared = PendingImport()
+    @Published var request: ImportRequest?
+
+    struct ImportRequest: Identifiable {
+        let id = UUID()
+        let link: String
+    }
+}
+
+/// Used by the "Save to Jarvis" shortcut in the Share menu: share a
+/// YouTube video, Instagram reel or recipe page and Jarvis opens and
+/// writes up the recipe.
 struct SaveRecipeIntent: AppIntent {
     static let title: LocalizedStringResource = "Save Recipe from Link"
-    static let description = IntentDescription("Reads a recipe from a web page, YouTube video or Instagram post and saves it in your Jarvis recipe book.")
+    static let description = IntentDescription("Opens Jarvis and turns a recipe website, YouTube video or Instagram reel into a recipe in your recipe book.")
+    static let openAppWhenRun = true
 
     @Parameter(title: "Link", description: "The web address of the recipe, video or post.")
     var link: String
@@ -14,15 +29,9 @@ struct SaveRecipeIntent: AppIntent {
     init() {}
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let imported = try await RecipeImporter.importRecipe(from: link)
-        let draft = RecipeDraft(imported: imported)
-        let recipe = draft.save(into: Persistence.container.mainContext)
-        let count = recipe.ingredients.count
-        if count == 0 {
-            return .result(dialog: "Saved \(recipe.title). I couldn't find the ingredients, so open Jarvis to add them.")
-        }
-        return .result(dialog: "Saved \(recipe.title) with \(count) ingredients to your recipe book.")
+    func perform() async throws -> some IntentResult {
+        PendingImport.shared.request = .init(link: link)
+        return .result()
     }
 }
 

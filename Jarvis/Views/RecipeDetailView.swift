@@ -67,10 +67,14 @@ struct RecipeDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, ingredient in
-                    Label {
-                        Text(ingredient)
-                    } icon: {
-                        Image(systemName: "circle.fill").font(.system(size: 6))
+                    if ingredient.trimmingCharacters(in: .whitespaces).hasSuffix(":") {
+                        Text(ingredient).font(.subheadline.bold()).padding(.top, 4)
+                    } else {
+                        Label {
+                            Text(ingredient)
+                        } icon: {
+                            Image(systemName: "circle.fill").font(.system(size: 6))
+                        }
                     }
                 }
             }
@@ -101,6 +105,11 @@ struct RecipeDetailView: View {
         .navigationTitle(recipe.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ShareLink(item: recipe.plainText) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") {
                     editing = RecipeDraft(recipe: recipe)
@@ -141,7 +150,9 @@ struct IngredientBatch: Identifiable {
     init(recipes: [Recipe], title: String? = nil) {
         self.title = title ?? recipes.first?.title ?? "Ingredients"
         self.lines = recipes.flatMap { recipe in
-            recipe.ingredients.map { Line(text: $0, recipeTitle: recipe.title) }
+            recipe.ingredients
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasSuffix(":") }
+                .map { Line(text: $0, recipeTitle: recipe.title) }
         }
     }
 }

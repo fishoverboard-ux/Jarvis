@@ -6,6 +6,7 @@ struct RecipeListView: View {
     @Query(sort: \Recipe.createdAt, order: .reverse) private var recipes: [Recipe]
     @State private var search = ""
     @State private var showingAdd = false
+    @State private var showingSettings = false
 
     private var filtered: [Recipe] {
         let query = search.trimmingCharacters(in: .whitespaces)
@@ -23,7 +24,7 @@ struct RecipeListView: View {
                     ContentUnavailableView {
                         Label("No recipes yet", systemImage: "book")
                     } description: {
-                        Text("Tap + and paste a link to a recipe blog, YouTube video or Instagram post.")
+                        Text("Tap + and paste a link to a recipe website, YouTube video or Instagram reel. Jarvis writes up the recipe for you.")
                     } actions: {
                         Button("Add a recipe") { showingAdd = true }
                             .buttonStyle(.borderedProminent)
@@ -48,6 +49,13 @@ struct RecipeListView: View {
                 RecipeDetailView(recipe: recipe)
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showingSettings = true
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingAdd = true
@@ -58,6 +66,9 @@ struct RecipeListView: View {
             }
             .sheet(isPresented: $showingAdd) {
                 AddRecipeView()
+            }
+            .sheet(isPresented: $showingSettings) {
+                SettingsView()
             }
         }
     }
