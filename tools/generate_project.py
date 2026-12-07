@@ -196,7 +196,9 @@ target_settings = {
 }
 
 def settings_block(d):
-    return "\n".join(f"\t\t\t\t{k} = {v};" for k, v in sorted(d.items()))
+    def val(v):
+        return v if v.startswith(('"', '(')) else q(v)
+    return "\n".join(f"\t\t\t\t{k} = {val(v)};" for k, v in sorted(d.items()))
 
 for (kind, name), oid in cfg.items():
     d = (debug_project if name == "Debug" else release_project) if kind == "project" else target_settings
