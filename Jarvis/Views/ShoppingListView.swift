@@ -222,8 +222,9 @@ struct HelpView: View {
                     Text("3. Ask Claude: “Add these to my Tesco basket.”")
                 }
                 Section("Saving recipes") {
-                    Text("In the Recipes tab, tap + and paste a link to a recipe blog, YouTube video or Instagram post.")
-                    Text("To save straight from the share button in other apps, set up the “Save to Jarvis” shortcut. The install guide explains how.")
+                    Text("In the Recipes tab, tap + and paste a link to a recipe website, YouTube video or Instagram reel, or pick a saved video. Jarvis writes the recipe up for you.")
+                    Text("Videos and reels need your Claude key: tap the gear on the Recipes tab.")
+                    Text("To save straight from the Share button in other apps, set up the “Save to Jarvis” shortcut. The install guide explains how.")
                 }
                 Section {
                     ShortcutsLink()

@@ -1,6 +1,6 @@
 import AVFoundation
 import Foundation
-import Speech
+@preconcurrency import Speech
 import UIKit
 
 /// Turns a video into what Claude needs: a transcript of what's said

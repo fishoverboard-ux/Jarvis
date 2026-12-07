@@ -34,26 +34,38 @@ If Siri doesn't recognise the phrases straight after installing, open Jarvis onc
 
 You can also use the **⋯ → Share list** button to AirDrop or message the list.
 
-## Saving recipes
+## Saving recipes (no typing)
 
-**From inside Jarvis:** in another app (Instagram, YouTube, Safari) tap **Share → Copy link**. Open Jarvis → **Recipes** → **+** → **Paste**. Jarvis reads the recipe and lets you check it before saving.
+Share a recipe and Jarvis writes it up for you:
 
-**Straight from the Share button (one-time setup, 1 minute):**
+- **Recipe websites** (BBC Good Food, blogs and so on): Jarvis copies the site's own recipe card word for word. Free, and exact.
+- **Instagram reels**: Jarvis downloads the reel, listens to it (the speech is transcribed on your iPhone), looks at frames for on-screen ingredient lists, reads the caption, and has Claude write one clean recipe from all of it.
+- **YouTube**: Jarvis reads the description and the video's captions. If the description links to a written recipe, it uses that instead.
+- **Saved videos**: pick a video from Photos (a saved reel, or a screen recording of any recipe video).
+
+Claude is told to use only what the creator says or shows, never to guess amounts, and to list anything unclear under "Worth checking" so you can see it before saving.
+
+### One-time setup: your Claude key (5 minutes)
+
+Videos need Claude, which costs roughly 5 to 15p per recipe, paid from your own credit.
+
+1. On your Mac go to **console.anthropic.com** and sign in or sign up (separate from the Claude chat app).
+2. **Billing** → add credit (£5 lasts a long time).
+3. **API Keys** → **Create Key**, call it Jarvis, and copy it.
+4. On the iPhone: Jarvis → **Recipes** → **⚙︎** (top left) → paste the key → **Save key**.
+
+### One-time setup: "Save to Jarvis" in the Share menu (1 minute)
 
 1. Open the **Shortcuts** app and tap **+** (top right).
 2. Tap the name at the top and call it **Save to Jarvis**.
 3. Tap **Add Action**, search for **Jarvis**, and choose **Save Recipe from Link**.
 4. Tap the blue **Link** word in that action and choose **Shortcut Input**.
-5. Tap the **ⓘ** (or the down arrow next to the name) and turn on **Show in Share Sheet**. If it asks what it receives, pick **URLs** and **Text**.
+5. Tap the **ⓘ** (or the arrow next to the name) and turn on **Show in Share Sheet**. If it asks what it receives, pick **URLs** and **Text**.
 6. Tap **Done**.
 
-Now in Instagram, YouTube or Safari tap **Share → Save to Jarvis**. (If you don't see it, scroll the row of apps to the end, tap **More / Edit Actions**, and add it.)
+Now in Instagram, YouTube or Safari tap **Share → Save to Jarvis**. Jarvis opens, works for up to a minute, then shows the recipe for you to save. (If you don't see it, scroll the row of apps to the end, tap **More / Edit Actions**, and add it.)
 
-How well it works:
-
-- **Recipe websites** (BBC Good Food, blogs and so on) usually come through perfectly, because they include a hidden recipe card.
-- **YouTube** reads the video description. If the description links to a written recipe, Jarvis fetches that instead.
-- **Instagram** reads the post caption. If the recipe is only in the video or "link in bio", you'll need to type the ingredients in. Jarvis tells you when that happens.
+The first time Jarvis listens to a video, the iPhone asks for permission to use Speech Recognition. Tap **Allow**.
 
 ---
 
