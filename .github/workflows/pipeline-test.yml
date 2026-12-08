@@ -41,5 +41,7 @@ jobs:
           git clone -q /tmp/origin.git /tmp/data
           git -C /tmp/data -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
           git -C /tmp/data push -q origin main
+          case "$URL" in ytsearch*) URL="https://www.youtube.com/watch?v=$(yt-dlp --get-id "$URL" | head -1)"; echo "Trying $URL";; esac
+          export URL
           JARVIS_DATA_DIR=/tmp/data python pipeline/save_recipe.py
           cat /tmp/data/data/recipes.json

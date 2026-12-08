@@ -30,7 +30,7 @@ def download_with_ytdlp(url, workdir, youtube=False):
     cmd = ["yt-dlp", "--no-playlist", "--no-progress", "--max-filesize", "300M",
            "-f", fmt, "-o", out, "--write-info-json",
            "--write-subs", "--write-auto-subs", "--sub-langs", "en.*,en", "--sub-format", "vtt",
-           "--retries", "3", url]
+           "--retries", "3", "--js-runtimes", "node", url]
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     print(result.stdout[-2000:], result.stderr[-2000:])
     info = {}
