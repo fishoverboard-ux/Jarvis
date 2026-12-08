@@ -51,7 +51,9 @@ Now say **"Hey Siri, Add to Jarvis"**, then the items, e.g. *"eggs, bread and bi
    - `inputs` (Dictionary) → `url` (Text) = **URLs** (the result of step 2)
 4. **Show Notification**: *Jarvis is reading the recipe*.
 
-In Instagram, YouTube or Safari: **Share → Save to Jarvis**. The recipe appears in Jarvis in 2 to 4 minutes.
+In Instagram or Safari: **Share → Save to Jarvis**. The recipe appears in Jarvis in 2 to 4 minutes.
+
+**YouTube:** YouTube blocks GitHub's computers, so YouTube links usually fail. For now, screen-record the video (or the part with the recipe) and use "Send video to Jarvis".
 
 ### "Send video to Jarvis" (Share menu, for saved videos)
 
