@@ -6,6 +6,7 @@ Run by the save-recipe GitHub Action:
 """
 import base64
 import glob
+import json
 import os
 import re
 import shutil
@@ -99,6 +100,18 @@ def from_video_source(url, kind, workdir):
     title = info.get("title")
     caption = info.get("description") or ""
     thumb_url = info.get("thumbnail")
+
+    if youtube and not video and not caption:
+        # YouTube often blocks downloads from GitHub's computers; the page itself may still load.
+        try:
+            page = media.fetch(url, cookies="SOCS=CAI; CONSENT=YES+1").text
+            m = re.search(r'"shortDescription":"((?:[^"\\]|\\.)*)"', page)
+            if m:
+                caption = json.loads(f'"{m.group(1)}"')
+            title = title or html_tools.meta("og:title", page)
+            thumb_url = thumb_url or html_tools.meta("og:image", page)
+        except Exception as exc:
+            print("YouTube page fetch failed:", exc)
 
     if not youtube and not video:
         # Second try: the link preview that Instagram gives to message apps.
