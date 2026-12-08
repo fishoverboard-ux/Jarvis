@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Jarvis</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Jarvis">
+  <meta name="theme-color" content="#0b7f8f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="main"></main>
+  <div id="syncstatus" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <div id="sheet"></div>
+  <nav class="tabbar">
+    <a href="#/shopping" data-tab="shopping"><span>🛒</span>Shopping</a>
+    <a href="#/recipes" data-tab="recipes"><span>📖</span>Recipes</a>
+    <a href="#/plan" data-tab="plan"><span>📅</span>Meal plan</a>
+    <a href="#/settings" data-tab="settings"><span>⚙️</span>Settings</a>
+  </nav>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

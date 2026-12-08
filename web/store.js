@@ -1,0 +1,254 @@
+// Jarvis data lives as JSON files in your private GitHub repo.
+// Every change is recorded as a small "operation", shown straight away,
+// and saved to GitHub in the background. If the phone is offline or
+// someone else changed the file, the operations are simply re-applied
+// to the newest copy, so nothing is lost.
+
+export const FILES = {
+  shopping: 'data/shopping.json',
+  recipes: 'data/recipes.json',
+  plan: 'data/plan.json',
+};
+
+const DEFAULTS = {
+  shopping: { version: 1, items: [] },
+  recipes: { version: 1, recipes: [] },
+  plan: { version: 1, meals: [] },
+};
+
+const clone = (x) => JSON.parse(JSON.stringify(x));
+export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+export const nowISO = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+
+// ---------------------------------------------------------------- settings
+
+export function getSettings() {
+  const saved = JSON.parse(localStorage.getItem('jarvis.settings') || '{}');
+  const host = location.hostname;
+  const guessOwner = host.endsWith('.github.io') ? host.split('.')[0] : '';
+  return { owner: saved.owner || guessOwner, repo: saved.repo || 'jarvis-data', token: saved.token || '' };
+}
+
+export function saveSettings(s) {
+  localStorage.setItem('jarvis.settings', JSON.stringify({ owner: s.owner.trim(), repo: s.repo.trim(), token: s.token.trim() }));
+}
+
+export const isConfigured = () => { const s = getSettings(); return !!(s.owner && s.repo && s.token); };
+
+// ---------------------------------------------------------------- GitHub API
+
+async function api(path, options = {}) {
+  const s = getSettings();
+  const res = await fetch(`https://api.github.com/repos/${s.owner}/${s.repo}/${path}`, {
+    cache: 'no-store',
+    ...options,
+    headers: {
+      Authorization: `Bearer ${s.token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(options.headers || {}),
+    },
+  });
+  return res;
+}
+
+function decodeBase64(b64) {
+  const bin = atob(b64.replace(/\s/g, ''));
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+function encodeBase64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function readFile(name) {
+  const res = await api(`contents/${FILES[name]}`);
+  if (res.status === 404) return { data: clone(DEFAULTS[name]), sha: null };
+  if (!res.ok) throw new ApiError(res.status);
+  const body = await res.json();
+  return { data: JSON.parse(decodeBase64(body.content)), sha: body.sha };
+}
+
+async function writeFile(name, data, sha, message) {
+  const res = await api(`contents/${FILES[name]}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, content: encodeBase64(JSON.stringify(data, null, 1) + '\n'), ...(sha ? { sha } : {}) }),
+  });
+  if (!res.ok) throw new ApiError(res.status);
+}
+
+export class ApiError extends Error {
+  constructor(status) {
+    super(status === 401 ? 'GitHub didn\'t accept your token. Check Settings.'
+      : status === 404 ? 'Jarvis can\'t find your data repo. Check Settings.'
+      : `GitHub error ${status}`);
+    this.status = status;
+  }
+}
+
+export async function testConnection() {
+  const res = await api('');
+  if (!res.ok) throw new ApiError(res.status);
+  return res.json();
+}
+
+export async function startRecipeImport(url, id) {
+  const res = await api('actions/workflows/save-recipe.yml/dispatches', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ref: 'main', inputs: { url, id } }),
+  });
+  if (!res.ok) throw new ApiError(res.status);
+}
+
+const imageCache = new Map();
+export async function imageURL(path) {
+  if (!path) return null;
+  if (/^https?:/.test(path)) return path;
+  if (!imageCache.has(path)) {
+    imageCache.set(path, (async () => {
+      const res = await api(`contents/${path}`, { headers: { Accept: 'application/vnd.github.raw' } });
+      if (!res.ok) return null;
+      return URL.createObjectURL(await res.blob());
+    })());
+  }
+  return imageCache.get(path);
+}
+
+// ---------------------------------------------------------------- operations
+
+function shoppingKey(name) { return name.trim().toLowerCase(); }
+
+export function cleanItem(text) {
+  let t = text.trim().replace(/^[.,;:!?\s]+|[.,;:!?\s]+$/g, '');
+  for (const p of ['some ', 'a few ', 'more ']) if (t.toLowerCase().startsWith(p)) t = t.slice(p.length);
+  return t ? t[0].toUpperCase() + t.slice(1) : '';
+}
+
+export function splitItems(text) {
+  let t = text.trim();
+  for (const sep of [/ and /gi, / plus /gi, / & /g, /&/g, /;/g, /\n/g]) t = t.replace(sep, ',');
+  return t.split(',').map(cleanItem).filter(Boolean);
+}
+
+const REDUCERS = {
+  // shopping
+  addItems(d, op) {
+    const have = new Set(d.items.filter((i) => !i.done).map((i) => shoppingKey(i.name)));
+    op.items.forEach((it) => {
+      const name = cleanItem(it.name);
+      if (!name || have.has(shoppingKey(name))) return;
+      have.add(shoppingKey(name));
+      d.items.push({ id: it.id, name, note: it.note || null, done: false, addedAt: op.at, doneAt: null });
+    });
+  },
+  toggleItem(d, op) {
+    const item = d.items.find((i) => i.id === op.id);
+    if (item) { item.done = op.done; item.doneAt = op.done ? op.at : null; }
+  },
+  deleteItems(d, op) { const ids = new Set(op.ids); d.items = d.items.filter((i) => !ids.has(i.id)); },
+  // recipes
+  recipeUpsert(d, op) {
+    const r = d.recipes.find((x) => x.id === op.recipe.id);
+    if (r) Object.assign(r, op.recipe); else d.recipes.unshift(op.recipe);
+  },
+  recipeDelete(d, op) { d.recipes = d.recipes.filter((r) => r.id !== op.id); },
+  // plan
+  mealAdd(d, op) { d.meals.push(op.meal); },
+  mealDelete(d, op) { d.meals = d.meals.filter((m) => m.id !== op.id); },
+};
+
+const FILE_OF = {
+  addItems: 'shopping', toggleItem: 'shopping', deleteItems: 'shopping',
+  recipeUpsert: 'recipes', recipeDelete: 'recipes',
+  mealAdd: 'plan', mealDelete: 'plan',
+};
+
+function apply(data, ops) {
+  const d = clone(data);
+  ops.forEach((op) => REDUCERS[op.type](d, op));
+  return d;
+}
+
+// ---------------------------------------------------------------- the store
+
+const listeners = new Set();
+export const onChange = (fn) => listeners.add(fn);
+const notify = () => listeners.forEach((fn) => fn());
+
+let remote = JSON.parse(localStorage.getItem('jarvis.cache') || 'null') || clone(DEFAULTS);
+let queue = JSON.parse(localStorage.getItem('jarvis.queue') || '[]');
+export const status = { syncing: false, error: null, lastSync: null };
+
+function persist() {
+  localStorage.setItem('jarvis.cache', JSON.stringify(remote));
+  localStorage.setItem('jarvis.queue', JSON.stringify(queue));
+}
+
+export function state(name) {
+  return apply(remote[name] || DEFAULTS[name], queue.filter((op) => FILE_OF[op.type] === name));
+}
+
+export function pendingCount() { return queue.length; }
+
+export function change(op) {
+  op.opId = newId();
+  op.at = op.at || nowISO();
+  queue.push(op);
+  persist();
+  notify();
+  scheduleSync();
+}
+
+let syncTimer = null;
+function scheduleSync(delay = 400) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(sync, delay);
+}
+
+const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan' };
+
+export async function sync() {
+  if (!isConfigured() || status.syncing) return;
+  status.syncing = true;
+  notify();
+  try {
+    for (const name of Object.keys(FILES)) {
+      const ops = queue.filter((op) => FILE_OF[op.type] === name);
+      for (let attempt = 0; ; attempt++) {
+        const { data, sha } = await readFile(name);
+        if (!ops.length) { remote[name] = data; break; }
+        const updated = apply(data, ops);
+        try {
+          await writeFile(name, updated, sha, MESSAGES[name]);
+          remote[name] = updated;
+          const done = new Set(ops.map((o) => o.opId));
+          queue = queue.filter((o) => !done.has(o.opId));
+          break;
+        } catch (err) {
+          if ((err.status === 409 || err.status === 422) && attempt < 5) continue; // someone else saved first
+          throw err;
+        }
+      }
+      persist();
+      notify();
+    }
+    status.error = null;
+    status.lastSync = new Date();
+  } catch (err) {
+    status.error = err instanceof ApiError ? err.message : 'Offline. Changes will save when you\'re back online.';
+    scheduleSync(15000);
+  } finally {
+    status.syncing = false;
+    persist();
+    notify();
+  }
+}
+
+window.addEventListener('online', () => scheduleSync(100));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleSync(100); });

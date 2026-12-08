@@ -1,0 +1,15 @@
+# Jarvis data
+
+Your private Jarvis data: shopping list, recipes and meal plan. The Jarvis
+web app and Shortcuts read and write these files; you never need to edit
+them by hand.
+
+- `data/shopping.json`: shopping list
+- `data/recipes.json`: recipe book
+- `data/plan.json`: meal plan
+- `images/`: recipe pictures
+- `inbox/`: videos sent from your iPhone, waiting to be turned into recipes
+
+The GitHub Actions here do the heavy lifting: reading recipe links,
+downloading reels, transcribing speech and asking Claude to write the
+recipe. They need a repository secret called `ANTHROPIC_API_KEY`.

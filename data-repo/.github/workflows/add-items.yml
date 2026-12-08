@@ -1,0 +1,31 @@
+name: Add to shopping list
+
+on:
+  workflow_dispatch:
+    inputs:
+      items:
+        description: "What to add, e.g. milk, eggs and bread"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: jarvis-shopping
+  cancel-in-progress: false
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.JARVIS_CODE_REPO || format('{0}/jarvis', github.repository_owner) }}
+          path: .jarvis-code
+      - name: Add items
+        env:
+          ITEMS: ${{ inputs.items }}
+          JARVIS_DATA_DIR: ${{ github.workspace }}
+        run: python3 .jarvis-code/pipeline/add_items.py

@@ -1,0 +1,491 @@
+import * as store from './store.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const main = $('#main');
+const sheetRoot = $('#sheet');
+
+// ---------------------------------------------------------------- helpers
+
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function route() {
+  const [, page = 'shopping', id] = (location.hash || '#/shopping').split('/');
+  return { page, id };
+}
+
+function go(hash) { location.hash = hash; }
+
+const UNITS = 'g|kg|grams?|ml|l|litres?|liters?|tbsp|tbs|tablespoons?|tsp|teaspoons?|cups?|oz|ounces?|lbs?|pounds?|pinch(?:es)?|handfuls?|cloves?|tins?|cans?|packs?|packets?|bunch(?:es)?|slices?|sprigs?|sticks?|knobs?|large|medium|small|heaped|level|x';
+const AMOUNT = new RegExp(`^(?:\\s*(?:[0-9½¼¾⅓⅔⅛.,/\\-–]+|(?:${UNITS})\\b\\.?))+\\s*(?:of\\s+)?`, 'i');
+
+function shoppingName(text) {
+  let t = text.replace(AMOUNT, '').replace(/\([^)]*\)/g, '');
+  t = t.split(',')[0].trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : text;
+}
+
+const isHeading = (line) => line.trim().endsWith(':');
+
+function listText(items) {
+  if (!items.length) return 'My shopping list is empty.';
+  return ['My shopping list (from Jarvis):', ...items.map((i) => `- ${i.name}${i.note ? ` (for ${i.note})` : ''}`)].join('\n');
+}
+
+async function copy(text, message) {
+  try { await navigator.clipboard.writeText(text); toast(message); }
+  catch { toast('Couldn\'t copy. Try Share instead.'); }
+}
+
+function dateKey(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function parseKey(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
+function mondayOf(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+const MEALS = ['Breakfast', 'Lunch', 'Dinner'];
+
+// ---------------------------------------------------------------- render
+
+function render() {
+  const { page, id } = route();
+  document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === (page === 'recipe' ? 'recipes' : page)));
+  if (!store.isConfigured() && page !== 'settings') return renderWelcome();
+  if (page === 'recipes') renderRecipes();
+  else if (page === 'recipe') renderRecipe(id);
+  else if (page === 'plan') renderPlan();
+  else if (page === 'settings') renderSettings();
+  else renderShopping();
+  renderStatus();
+}
+
+function renderStatus() {
+  const el = $('#syncstatus');
+  const pending = store.pendingCount();
+  el.textContent = store.status.error ? store.status.error : store.status.syncing ? 'Saving…' : pending ? 'Waiting to save…' : '';
+  el.classList.toggle('error', !!store.status.error);
+}
+
+function header(title, right = '') {
+  return `<header class="top"><h1>${esc(title)}</h1><div class="actions">${right}</div></header>`;
+}
+
+function renderWelcome() {
+  main.innerHTML = `${header('Jarvis')}
+    <section class="card welcome">
+      <p class="big">Hello! Jarvis needs to be connected to your GitHub data before it can start.</p>
+      <a class="button primary" href="#/settings">Connect Jarvis</a>
+    </section>`;
+}
+
+// ---- Shopping
+
+function renderShopping() {
+  const items = store.state('shopping').items;
+  const toBuy = items.filter((i) => !i.done);
+  const got = items.filter((i) => i.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
+  const row = (i) => `<li class="item ${i.done ? 'done' : ''}" data-action="toggle" data-id="${i.id}">
+      <span class="check"></span><span class="label">${esc(i.name)}${i.note ? `<small>for ${esc(i.note)}</small>` : ''}</span>
+      <button class="icon del" data-action="delete-item" data-id="${i.id}" aria-label="Remove">✕</button></li>`;
+  main.innerHTML = `${header('Shopping', `<button class="icon" data-action="share-list" aria-label="Share">⇪</button>`)}
+    <form class="add" data-action="add-item"><input name="item" placeholder="Add an item…" autocomplete="off" enterkeyhint="done"><button class="primary">Add</button></form>
+    <div class="buttons">
+      <button data-action="copy-list" ${toBuy.length ? '' : 'disabled'}>Copy list for Claude</button>
+    </div>
+    ${items.length ? '' : `<p class="empty">Your list is empty. Type above, or say “Hey Siri, add to Jarvis”.</p>`}
+    ${toBuy.length ? `<h2>To buy (${toBuy.length})</h2><ul class="list">${toBuy.map(row).join('')}</ul>` : ''}
+    ${got.length ? `<h2>Got it (${got.length}) <button class="link" data-action="clear-done">Clear</button></h2><ul class="list">${got.map(row).join('')}</ul>` : ''}`;
+}
+
+// ---- Recipes
+
+let recipeSearch = '';
+
+function renderRecipes() {
+  const recipes = store.state('recipes').recipes;
+  const q = recipeSearch.trim().toLowerCase();
+  const shown = q ? recipes.filter((r) => (r.title || '').toLowerCase().includes(q) || (r.ingredients || []).some((i) => i.toLowerCase().includes(q))) : recipes;
+  main.innerHTML = `${header('Recipes', `<button class="primary small" data-action="new-recipe">+ Add</button>`)}
+    ${recipes.length ? `<input class="search" type="search" placeholder="Search recipes or ingredients" value="${esc(recipeSearch)}" data-input="recipe-search">` : ''}
+    ${recipes.length ? '' : `<p class="empty">No recipes yet. Tap + Add and paste a link, or tap Share → Save to Jarvis in Instagram, YouTube or Safari.</p>`}
+    <ul class="recipes">${shown.map((r) => `
+      <li data-action="open-recipe" data-id="${r.id}">
+        <div class="thumb" data-image="${esc(r.image || r.imageUrl || '')}"></div>
+        <div><strong>${esc(r.title || 'Recipe')}</strong>
+        <small>${r.status === 'working' ? '<span class="badge working">Jarvis is reading this…</span>'
+          : r.status === 'failed' ? '<span class="badge failed">Couldn\'t read this</span>'
+          : esc([(r.ingredients || []).filter((x) => !isHeading(x)).length + ' ingredients', r.totalTime].filter(Boolean).join(' · '))}</small></div>
+      </li>`).join('')}</ul>`;
+  loadImages();
+}
+
+function loadImages() {
+  document.querySelectorAll('[data-image]').forEach(async (el) => {
+    const path = el.dataset.image;
+    if (!path) return;
+    const url = await store.imageURL(path);
+    if (url) el.style.backgroundImage = `url("${url}")`;
+  });
+}
+
+function findRecipe(id) { return store.state('recipes').recipes.find((r) => r.id === id); }
+
+function renderRecipe(id) {
+  const r = findRecipe(id);
+  if (!r) { main.innerHTML = `${header('Recipe')}<p class="empty">This recipe isn't here any more. <a href="#/recipes">Back to recipes</a></p>`; return; }
+  const back = `<a class="back" href="#/recipes">‹ Recipes</a>`;
+  if (r.status === 'working') {
+    main.innerHTML = `${back}<section class="card"><h1>Reading the recipe…</h1><p>Jarvis is watching, listening and writing it up. This usually takes 2 to 4 minutes. You can leave this page.</p><p class="muted">${esc(r.sourceUrl)}</p></section>`;
+    return;
+  }
+  if (r.status === 'failed') {
+    main.innerHTML = `${back}<section class="card"><h1>Couldn't read this recipe</h1><p>${esc(r.error || '')}</p><p class="muted">${esc(r.sourceUrl)}</p>
+      <div class="buttons">${r.sourceUrl ? `<button class="primary" data-action="retry-recipe" data-id="${r.id}">Try again</button>` : ''}<button class="danger" data-action="delete-recipe" data-id="${r.id}">Remove</button></div></section>`;
+    return;
+  }
+  const ingredients = (r.ingredients || []).map((x) => isHeading(x) ? `<li class="heading">${esc(x)}</li>` : `<li>${esc(x)}</li>`).join('');
+  const steps = (r.steps || []).map((x) => isHeading(x) ? `<li class="heading">${esc(x)}</li>` : `<li class="step">${esc(x)}</li>`).join('');
+  let host = '';
+  try { host = r.sourceUrl ? new URL(r.sourceUrl).hostname.replace('www.', '') : ''; } catch {}
+  main.innerHTML = `${back}
+    <article class="recipe-page">
+      ${r.image || r.imageUrl ? `<div class="hero" data-image="${esc(r.image || r.imageUrl)}"></div>` : ''}
+      <h1>${esc(r.title)}</h1>
+      ${r.summary ? `<p class="summary">${esc(r.summary)}</p>` : ''}
+      <p class="meta">${[r.servings && `Serves ${esc(r.servings)}`, r.totalTime && esc(r.totalTime)].filter(Boolean).join(' · ')}
+        ${host ? ` · <a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${esc(host)}</a>` : ''}</p>
+      <div class="buttons noprint">
+        <button class="primary" data-action="shop-recipe" data-id="${r.id}" ${(r.ingredients || []).length ? '' : 'disabled'}>Add ingredients to list</button>
+        <button data-action="plan-recipe" data-id="${r.id}">Add to meal plan</button>
+      </div>
+      ${(r.uncertain || []).length ? `<div class="warn noprint"><strong>Worth checking</strong><ul>${r.uncertain.map((u) => `<li>${esc(u)}</li>`).join('')}</ul></div>` : ''}
+      <div class="columns">
+        <section><h2>Ingredients</h2><ul class="ingredients">${ingredients || '<li class="muted">None yet</li>'}</ul></section>
+        <section><h2>Method</h2><ol class="steps">${steps || '<li class="muted">None yet</li>'}</ol></section>
+      </div>
+      ${r.notes ? `<section><h2>Notes</h2><p class="notes">${esc(r.notes)}</p></section>` : ''}
+      <div class="buttons noprint">
+        <button data-action="print-recipe">Print or save PDF</button>
+        <button data-action="edit-recipe" data-id="${r.id}">Edit</button>
+        <button class="danger" data-action="delete-recipe" data-id="${r.id}">Delete</button>
+      </div>
+    </article>`;
+  loadImages();
+}
+
+// ---- Meal plan
+
+let weekStart = mondayOf(new Date());
+
+function renderPlan() {
+  const meals = store.state('plan').meals;
+  const recipes = store.state('recipes').recipes;
+  const today = dateKey(new Date());
+  const days = [...Array(7)].map((_, i) => { const d = new Date(weekStart); d.setDate(d.getDate() + i); return d; });
+  const thisWeek = dateKey(weekStart) === dateKey(mondayOf(new Date()));
+  const title = thisWeek ? 'This week' : `w/c ${weekStart.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+  const weekKeys = new Set(days.map(dateKey));
+  const weekRecipes = [...new Set(meals.filter((m) => weekKeys.has(m.date) && m.recipeId).map((m) => m.recipeId))];
+  main.innerHTML = `${header(title, `<button class="icon" data-action="week" data-step="-1" aria-label="Previous week">‹</button>${thisWeek ? '' : '<button class="small" data-action="week" data-step="0">Today</button>'}<button class="icon" data-action="week" data-step="1" aria-label="Next week">›</button>`)}
+    ${weekRecipes.length ? `<div class="buttons"><button class="primary" data-action="shop-week">Shop for this week's meals</button></div>` : ''}
+    ${days.map((d) => {
+      const key = dateKey(d);
+      const dayMeals = meals.filter((m) => m.date === key).sort((a, b) => MEALS.indexOf(a.meal) - MEALS.indexOf(b.meal));
+      return `<section class="day ${key === today ? 'today' : ''}">
+        <h2>${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}${key === today ? ' <span class="badge">Today</span>' : ''}</h2>
+        <ul class="list">${dayMeals.map((m) => {
+          const r = m.recipeId && recipes.find((x) => x.id === m.recipeId);
+          return `<li class="meal"><span class="mealtype">${esc(m.meal)}</span>
+            <span class="label" ${r ? `data-action="open-recipe" data-id="${r.id}"` : ''}>${esc(r ? r.title : m.title || 'Meal')}</span>
+            <button class="icon del" data-action="delete-meal" data-id="${m.id}" aria-label="Remove">✕</button></li>`;
+        }).join('')}
+        <li><button class="link" data-action="add-meal" data-date="${key}">+ Add meal</button></li></ul>
+      </section>`;
+    }).join('')}`;
+}
+
+// ---- Settings
+
+function renderSettings() {
+  const s = store.getSettings();
+  const base = `https://api.github.com/repos/${s.owner || 'YOUR-USERNAME'}/${s.repo || 'jarvis-data'}`;
+  main.innerHTML = `${header('Settings')}
+    <form class="card form" data-action="save-settings">
+      <label>GitHub username<input name="owner" value="${esc(s.owner)}" autocapitalize="off" autocomplete="off"></label>
+      <label>Data repo<input name="repo" value="${esc(s.repo)}" autocapitalize="off" autocomplete="off"></label>
+      <label>GitHub token<input name="token" type="password" value="${esc(s.token)}" placeholder="github_pat_…" autocomplete="off"></label>
+      <button class="primary">Save and connect</button>
+      <p class="muted">Your token is kept only on this phone. The setup guide explains how to make one.</p>
+    </form>
+    <section class="card">
+      <h2>For your Shortcuts</h2>
+      <p class="muted">Tap to copy, then paste into the Shortcut as the guide describes.</p>
+      <button class="copyline" data-action="copy" data-text="${esc(base + '/actions/workflows/add-items.yml/dispatches')}">“Add to Jarvis” address</button>
+      <button class="copyline" data-action="copy" data-text="${esc(base + '/actions/workflows/save-recipe.yml/dispatches')}">“Save to Jarvis” address</button>
+      <button class="copyline" data-action="copy" data-text="${esc(base + '/contents/inbox/')}">“Send video to Jarvis” address</button>
+      <button class="copyline" data-action="copy" data-text="${esc('Bearer ' + s.token)}">Authorization value</button>
+    </section>`;
+}
+
+// ---------------------------------------------------------------- sheets
+
+function openSheet(html) {
+  sheetRoot.innerHTML = `<div class="backdrop" data-action="close-sheet"></div><div class="panel">${html}</div>`;
+  sheetRoot.classList.add('open');
+  const first = sheetRoot.querySelector('input, textarea');
+  if (first && !first.dataset.noautofocus) setTimeout(() => first.focus(), 50);
+}
+function closeSheet() { sheetRoot.classList.remove('open'); sheetRoot.innerHTML = ''; }
+
+function newRecipeSheet(prefill = '') {
+  openSheet(`<h2>New recipe</h2>
+    <form data-action="import-link" class="form">
+      <label>Link to a recipe website, YouTube video or Instagram reel
+        <input name="url" type="url" value="${esc(prefill)}" placeholder="Paste a link" autocapitalize="off"></label>
+      <button class="primary">Get recipe</button>
+    </form>
+    <p class="muted">Jarvis reads it on GitHub's computers, usually in 2 to 4 minutes. For a video saved on your phone, share it to “Send video to Jarvis”.</p>
+    <button class="link" data-action="manual-recipe">Or type a recipe in myself</button>`);
+}
+
+let pickerState = null;
+function ingredientSheet(title, lines) {
+  pickerState = { lines: lines.filter((l) => !isHeading(l.text)), chosen: new Set(), amounts: true };
+  pickerState.lines.forEach((l, i) => pickerState.chosen.add(i));
+  drawPicker(title);
+}
+function drawPicker(title) {
+  const p = pickerState;
+  const many = new Set(p.lines.map((l) => l.note)).size > 1;
+  openSheet(`<h2>${esc(title)}</h2>
+    <label class="toggle"><input type="checkbox" data-action="toggle-amounts" ${p.amounts ? 'checked' : ''} data-noautofocus="1"> Include amounts (e.g. 200g)</label>
+    <p class="muted">Untick anything you already have.</p>
+    <ul class="list picker">${p.lines.map((l, i) => `<li class="item ${p.chosen.has(i) ? 'chosen' : ''}" data-action="pick" data-index="${i}">
+      <span class="check"></span><span class="label">${esc(p.amounts ? l.text : shoppingName(l.text))}${many ? `<small>${esc(l.note)}</small>` : ''}</span></li>`).join('')}</ul>
+    <button class="primary wide" data-action="add-picked" ${p.chosen.size ? '' : 'disabled'}>Add ${p.chosen.size} to shopping list</button>`);
+  pickerState.title = title;
+}
+
+function planSheet(recipeId) {
+  const today = dateKey(new Date());
+  openSheet(`<h2>Add to meal plan</h2>
+    <form class="form" data-action="plan-save" data-id="${recipeId}">
+      <label>Day<input type="date" name="date" value="${today}" data-noautofocus="1"></label>
+      <label>Meal<select name="meal">${MEALS.map((m) => `<option ${m === 'Dinner' ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+      <button class="primary">Add</button>
+    </form>`);
+}
+
+function addMealSheet(date) {
+  const recipes = store.state('recipes').recipes.filter((r) => r.status !== 'working' && r.status !== 'failed');
+  const label = parseKey(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  openSheet(`<h2>${esc(label)}</h2>
+    <form class="form" data-action="meal-custom" data-date="${date}">
+      <label>Meal<select name="meal">${MEALS.map((m) => `<option ${m === 'Dinner' ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+      <label>Something else<input name="title" placeholder="e.g. Takeaway, leftovers" data-noautofocus="1"></label>
+      <button>Add</button>
+    </form>
+    <h3>Or pick a recipe</h3>
+    <ul class="list">${recipes.map((r) => `<li class="pickrecipe" data-action="meal-recipe" data-date="${date}" data-id="${r.id}">${esc(r.title)}</li>`).join('') || '<li class="muted">Save some recipes first.</li>'}</ul>`);
+}
+
+function editSheet(r) {
+  openSheet(`<h2>${r ? 'Edit recipe' : 'New recipe'}</h2>
+    <form class="form" data-action="save-recipe" data-id="${r ? r.id : ''}">
+      <label>Name<input name="title" value="${esc(r?.title)}" data-noautofocus="1"></label>
+      <label>Serves<input name="servings" value="${esc(r?.servings)}"></label>
+      <label>Time<input name="totalTime" value="${esc(r?.totalTime)}"></label>
+      <label>Ingredients (one per line)<textarea name="ingredients" rows="8">${esc((r?.ingredients || []).join('\n'))}</textarea></label>
+      <label>Method (one step per line)<textarea name="steps" rows="8">${esc((r?.steps || []).join('\n'))}</textarea></label>
+      <label>Notes<textarea name="notes" rows="3">${esc(r?.notes)}</textarea></label>
+      <label>Link<input name="sourceUrl" value="${esc(r?.sourceUrl)}" autocapitalize="off"></label>
+      <button class="primary">Save</button>
+    </form>`);
+}
+
+// ---------------------------------------------------------------- actions
+
+async function importLink(url, existingId) {
+  const id = existingId || store.newId();
+  store.change({ type: 'recipeUpsert', recipe: { id, status: 'working', title: 'Reading recipe…', sourceUrl: url, error: null, createdAt: store.nowISO() } });
+  await store.sync();
+  try {
+    await store.startRecipeImport(url, id);
+    toast('Jarvis is reading the recipe…');
+  } catch (err) {
+    store.change({ type: 'recipeUpsert', recipe: { id, status: 'failed', title: 'Couldn\'t read this recipe', error: err.message } });
+  }
+  go(`#/recipe/${id}`);
+}
+
+const actions = {
+  toggle(el) {
+    const item = store.state('shopping').items.find((i) => i.id === el.dataset.id);
+    if (item) store.change({ type: 'toggleItem', id: item.id, done: !item.done });
+  },
+  'delete-item'(el, e) { e.stopPropagation(); store.change({ type: 'deleteItems', ids: [el.dataset.id] }); },
+  'clear-done'() { store.change({ type: 'deleteItems', ids: store.state('shopping').items.filter((i) => i.done).map((i) => i.id) }); },
+  'copy-list'() { copy(listText(store.state('shopping').items.filter((i) => !i.done)), 'Copied. Paste it into Claude on your Mac.'); },
+  async 'share-list'() {
+    const text = listText(store.state('shopping').items.filter((i) => !i.done));
+    if (navigator.share) { try { await navigator.share({ text }); } catch {} } else copy(text, 'Copied');
+  },
+  'new-recipe'() { newRecipeSheet(); },
+  'open-recipe'(el) { go(`#/recipe/${el.dataset.id}`); },
+  'retry-recipe'(el) { const r = findRecipe(el.dataset.id); if (r) importLink(r.sourceUrl, r.id); },
+  'delete-recipe'(el) {
+    if (!confirm('Delete this recipe?')) return;
+    store.change({ type: 'recipeDelete', id: el.dataset.id });
+    go('#/recipes');
+  },
+  'manual-recipe'() { editSheet(null); },
+  'edit-recipe'(el) { editSheet(findRecipe(el.dataset.id)); },
+  'print-recipe'() { window.print(); },
+  'shop-recipe'(el) {
+    const r = findRecipe(el.dataset.id);
+    ingredientSheet(r.title, r.ingredients.map((text) => ({ text, note: r.title })));
+  },
+  'plan-recipe'(el) { planSheet(el.dataset.id); },
+  week(el) {
+    const step = Number(el.dataset.step);
+    if (step === 0) weekStart = mondayOf(new Date()); else weekStart.setDate(weekStart.getDate() + 7 * step);
+    weekStart = new Date(weekStart);
+    render();
+  },
+  'shop-week'() {
+    const keys = new Set([...Array(7)].map((_, i) => { const d = new Date(weekStart); d.setDate(d.getDate() + i); return dateKey(d); }));
+    const ids = [...new Set(store.state('plan').meals.filter((m) => keys.has(m.date) && m.recipeId).map((m) => m.recipeId))];
+    const lines = ids.map(findRecipe).filter(Boolean).flatMap((r) => (r.ingredients || []).map((text) => ({ text, note: r.title })));
+    ingredientSheet('This week\'s shop', lines);
+  },
+  'add-meal'(el) { addMealSheet(el.dataset.date); },
+  'delete-meal'(el, e) { e.stopPropagation(); store.change({ type: 'mealDelete', id: el.dataset.id }); },
+  'meal-recipe'(el) {
+    const meal = sheetRoot.querySelector('select[name=meal]').value;
+    store.change({ type: 'mealAdd', meal: { id: store.newId(), date: el.dataset.date, meal, recipeId: el.dataset.id, title: null } });
+    closeSheet();
+  },
+  'close-sheet'() { closeSheet(); },
+  pick(el) {
+    const i = Number(el.dataset.index);
+    if (pickerState.chosen.has(i)) pickerState.chosen.delete(i); else pickerState.chosen.add(i);
+    drawPicker(pickerState.title);
+  },
+  'toggle-amounts'(el) { pickerState.amounts = el.checked; drawPicker(pickerState.title); },
+  'add-picked'() {
+    const p = pickerState;
+    const items = p.lines.filter((_, i) => p.chosen.has(i)).map((l) => ({ id: store.newId(), name: p.amounts ? l.text : shoppingName(l.text), note: l.note }));
+    store.change({ type: 'addItems', items });
+    closeSheet();
+    toast(`Added ${items.length} to your shopping list`);
+  },
+  copy(el) { copy(el.dataset.text, 'Copied'); },
+};
+
+const forms = {
+  'add-item'(form) {
+    const names = store.splitItems(form.item.value);
+    if (!names.length) return;
+    store.change({ type: 'addItems', items: names.map((name) => ({ id: store.newId(), name })) });
+    form.item.value = '';
+    form.item.focus();
+  },
+  'import-link'(form) {
+    const url = form.url.value.match(/https?:\/\/\S+/)?.[0];
+    if (!url) { toast('That doesn\'t look like a link'); return; }
+    closeSheet();
+    importLink(url);
+  },
+  async 'save-settings'(form) {
+    store.saveSettings({ owner: form.owner.value, repo: form.repo.value, token: form.token.value });
+    try {
+      await store.testConnection();
+      toast('Connected');
+      await store.sync();
+      go('#/shopping');
+    } catch (err) {
+      toast(err.message || 'Couldn\'t connect');
+    }
+  },
+  'plan-save'(form) {
+    store.change({ type: 'mealAdd', meal: { id: store.newId(), date: form.date.value, meal: form.meal.value, recipeId: form.dataset.id, title: null } });
+    closeSheet();
+    toast('Added to your meal plan');
+  },
+  'meal-custom'(form) {
+    const title = form.title.value.trim();
+    if (!title) return;
+    store.change({ type: 'mealAdd', meal: { id: store.newId(), date: form.dataset.date, meal: form.meal.value, recipeId: null, title } });
+    closeSheet();
+  },
+  'save-recipe'(form) {
+    const lines = (v) => v.split('\n').map((x) => x.trim()).filter(Boolean);
+    const id = form.dataset.id || store.newId();
+    const existing = findRecipe(id);
+    store.change({ type: 'recipeUpsert', recipe: {
+      id, status: 'ready', title: form.title.value.trim() || 'Untitled recipe', servings: form.servings.value.trim(),
+      totalTime: form.totalTime.value.trim(), ingredients: lines(form.ingredients.value), steps: lines(form.steps.value),
+      notes: form.notes.value.trim(), sourceUrl: form.sourceUrl.value.trim(),
+      ...(existing ? {} : { createdAt: store.nowISO(), summary: '', uncertain: [] }),
+    } });
+    closeSheet();
+    go(`#/recipe/${id}`);
+  },
+};
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el || el.tagName === 'FORM' || el.type === 'checkbox') return;
+  const fn = actions[el.dataset.action];
+  if (fn) { e.preventDefault(); fn(el, e); }
+});
+document.addEventListener('change', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (el && el.type === 'checkbox' && actions[el.dataset.action]) actions[el.dataset.action](el, e);
+});
+document.addEventListener('submit', (e) => {
+  const fn = forms[e.target.dataset.action];
+  if (fn) { e.preventDefault(); fn(e.target); }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.dataset.input === 'recipe-search') {
+    recipeSearch = e.target.value;
+    const pos = e.target.selectionStart;
+    renderRecipes();
+    const box = $('.search');
+    box.focus();
+    box.setSelectionRange(pos, pos);
+  }
+});
+
+// ---------------------------------------------------------------- start
+
+let lastRender = '';
+store.onChange(() => {
+  // Avoid re-rendering (and losing typing) when only the save status changed.
+  const key = JSON.stringify([store.state('shopping'), store.state('recipes'), store.state('plan')]);
+  if (key !== lastRender) { lastRender = key; if (!sheetRoot.classList.contains('open')) render(); }
+  renderStatus();
+});
+window.addEventListener('hashchange', () => { closeSheet(); render(); window.scrollTo(0, 0); });
+
+// Keep checking while Jarvis is reading a recipe.
+setInterval(() => {
+  if (!document.hidden && store.state('recipes').recipes.some((r) => r.status === 'working')) store.sync();
+}, 15000);
+
+// Links shared into Jarvis: index.html?url=…
+const shared = new URLSearchParams(location.search).get('url');
+render();
+store.sync();
+if (shared && store.isConfigured()) {
+  history.replaceState(null, '', location.pathname + '#/recipes');
+  importLink(shared);
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

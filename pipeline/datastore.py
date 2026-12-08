@@ -1,0 +1,129 @@
+"""Reads and writes Jarvis's JSON files in the data repo, safely.
+
+Every change is a small function applied to the latest copy of a file,
+committed and pushed. If someone else (the web app) changed the file in
+the meantime, we fetch again and re-apply, so nothing is lost.
+"""
+import json
+import os
+import subprocess
+import time
+import uuid
+from datetime import datetime, timezone
+
+DATA_DIR = os.environ.get("JARVIS_DATA_DIR", ".")
+
+DEFAULTS = {
+    "shopping.json": {"version": 1, "items": []},
+    "recipes.json": {"version": 1, "recipes": []},
+    "plan.json": {"version": 1, "meals": []},
+}
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def new_id() -> str:
+    return str(uuid.uuid4())
+
+
+def _git(*args, check=True):
+    return subprocess.run(["git", "-C", DATA_DIR, *args], check=check, capture_output=True, text=True)
+
+
+def _branch():
+    return os.environ.get("JARVIS_BRANCH") or _git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or "main"
+
+
+def _path(name):
+    return os.path.join(DATA_DIR, "data", name)
+
+
+def load(name):
+    try:
+        with open(_path(name), encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return json.loads(json.dumps(DEFAULTS[name]))
+
+
+def _save(name, data):
+    os.makedirs(os.path.dirname(_path(name)), exist_ok=True)
+    with open(_path(name), "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+
+
+def update(name, change, message, extra_paths_to_remove=(), files=None):
+    """Apply change(data) to the latest file and push. Retries on conflicts.
+
+    files: optional {path in repo: bytes} to write in the same commit.
+    """
+    branch = _branch()
+    for attempt in range(8):
+        _git("fetch", "--quiet", "origin", branch)
+        _git("reset", "--quiet", "--hard", "FETCH_HEAD")
+        data = load(name)
+        change(data)
+        _save(name, data)
+        _git("add", os.path.join("data", name))
+        for rel, blob in (files or {}).items():
+            full = os.path.join(DATA_DIR, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "wb") as fh:
+                fh.write(blob)
+            _git("add", rel)
+        for path in extra_paths_to_remove:
+            _git("rm", "--quiet", "-r", "--ignore-unmatch", path)
+        if _git("diff", "--cached", "--quiet", check=False).returncode == 0:
+            return data  # nothing changed
+        _git("-c", "user.name=Jarvis", "-c", "user.email=jarvis@users.noreply.github.com",
+             "commit", "--quiet", "-m", message)
+        if _git("push", "--quiet", "origin", f"HEAD:{branch}", check=False).returncode == 0:
+            return data
+        time.sleep(1 + attempt)
+    raise RuntimeError(f"Could not save {name} after several tries")
+
+
+# ---------- Shopping list helpers (same rules as the web app) ----------
+
+def split_spoken(text):
+    t = text.strip()
+    for sep in [" and ", " plus ", " & ", "&", ";", "\n"]:
+        t = _replace_ci(t, sep, ",")
+    return [clean(p) for p in t.split(",") if clean(p)]
+
+
+def _replace_ci(text, old, new):
+    lower, old_l = text.lower(), old.lower()
+    out, i = [], 0
+    while True:
+        j = lower.find(old_l, i)
+        if j < 0:
+            out.append(text[i:])
+            return "".join(out)
+        out.append(text[i:j] + new)
+        i = j + len(old)
+
+
+def clean(name):
+    t = name.strip().strip(".,;:!?").strip()
+    for prefix in ("some ", "a few ", "more "):
+        if t.lower().startswith(prefix):
+            t = t[len(prefix):]
+    return t[:1].upper() + t[1:] if t else ""
+
+
+def add_items(data, names, note=None):
+    have = {i["name"].strip().lower() for i in data["items"] if not i.get("done")}
+    added = []
+    for raw in names:
+        name = clean(raw)
+        if not name or name.lower() in have:
+            continue
+        have.add(name.lower())
+        data["items"].append({"id": new_id(), "name": name, "note": note, "done": False,
+                              "addedAt": now(), "doneAt": None})
+        added.append(name)
+    return added

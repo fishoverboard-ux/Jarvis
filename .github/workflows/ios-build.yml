@@ -1,8 +1,9 @@
-name: Build
+name: Build iPhone app
 
 on:
-  push:
   workflow_dispatch:
+  push:
+    paths: ["ios/**"]
 
 jobs:
   build:
@@ -20,7 +21,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -project Jarvis.xcodeproj \
+            -project ios/Jarvis.xcodeproj \
             -scheme Jarvis \
             -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \

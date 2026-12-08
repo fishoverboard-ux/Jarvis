@@ -1,0 +1,56 @@
+name: Save recipe
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Link to a recipe website, YouTube video or Instagram reel"
+        required: true
+      id:
+        description: "Recipe id (set by the Jarvis app)"
+        required: false
+  push:
+    paths:
+      - "inbox/**"
+
+permissions:
+  contents: write
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.JARVIS_CODE_REPO || format('{0}/jarvis', github.repository_owner) }}
+          path: .jarvis-code
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .jarvis-code/pipeline/requirements.txt
+      - name: Cache speech model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-models-v1
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q -r .jarvis-code/pipeline/requirements.txt
+          pip install -q -U yt-dlp
+      - name: Read the recipe
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          URL: ${{ inputs.url }}
+          RECIPE_ID: ${{ inputs.id }}
+          JARVIS_DATA_DIR: ${{ github.workspace }}
+          PYTHONPATH: ${{ github.workspace }}/.jarvis-code/pipeline
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            python .jarvis-code/pipeline/save_recipe.py --inbox
+          else
+            python .jarvis-code/pipeline/save_recipe.py
+          fi

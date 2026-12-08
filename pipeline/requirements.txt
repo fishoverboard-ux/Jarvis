@@ -1,0 +1,4 @@
+anthropic>=1.0.0
+yt-dlp
+faster-whisper
+requests
