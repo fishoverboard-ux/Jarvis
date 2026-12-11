@@ -139,7 +139,8 @@ function renderShopping() {
     return `<li class="item ${i.done ? 'done' : ''}" data-action="toggle" data-id="${i.id}">
       <span class="check"></span><span class="label">${esc(i.name)}${i.note ? `<small>for ${esc(i.note)}</small>` : ''}</span>
       ${kind ? crew.friend(kind, i.done ? 'cheer' : 'happy', 'friend mini') : ''}
-      <button class="icon del" data-action="delete-item" data-id="${i.id}" aria-label="Remove">✕</button></li>`;
+      <button class="icon del edit" data-action="edit-item" data-id="${i.id}" aria-label="Edit ${esc(i.name)}">✎\uFE0E</button>
+      <button class="icon del" data-action="delete-item" data-id="${i.id}" aria-label="Remove ${esc(i.name)}">✕</button></li>`;
   };
   main.innerHTML = `${header('Shopping', `<button class="icon" data-action="share-list" aria-label="Share">⇪</button>`)}
     <div class="world">${islandFor(items)}</div>
@@ -345,6 +346,18 @@ function groupsSheet(id) {
     <button class="wide" data-action="close-sheet">Done</button>`);
 }
 
+// Fix an item's spelling, e.g. when Siri hears "red miso" as "read me so".
+function itemSheet(id) {
+  const item = store.state('shopping').items.find((i) => i.id === id);
+  if (!item) return;
+  openSheet(`<h2>Edit item</h2>
+    <form class="form" data-action="item-save" data-id="${item.id}">
+      <label>Item<input name="item" value="${esc(item.name)}" maxlength="80" autocomplete="off" enterkeyhint="done"></label>
+      <button class="primary">Save</button>
+    </form>
+    <button class="wide" data-action="close-sheet">Cancel</button>`);
+}
+
 function newRecipeSheet(prefill = '') {
   openSheet(`<h2>New recipe</h2>
     <form data-action="import-link" class="form">
@@ -476,6 +489,7 @@ const actions = {
     store.change({ type: 'recipeUpsert', recipe: { id: r.id, groups: has ? groupsOf(r).filter((x) => x !== g) : [...groupsOf(r), g] } });
     groupsSheet(r.id);
   },
+  'edit-item'(el, e) { e.stopPropagation(); itemSheet(el.dataset.id); },
   'delete-item'(el, e) { e.stopPropagation(); store.change({ type: 'deleteItems', ids: [el.dataset.id] }); },
   'clear-done'() { store.change({ type: 'deleteItems', ids: store.state('shopping').items.filter((i) => i.done).map((i) => i.id) }); },
   'copy-list'() { copy(listText(store.state('shopping').items.filter((i) => !i.done)), 'Copied. Paste it into Claude on your Mac.'); },
@@ -555,6 +569,13 @@ const forms = {
     const existing = allGroups().find((g) => g.toLowerCase() === name.toLowerCase()) || name;
     if (!groupsOf(r).includes(existing)) store.change({ type: 'recipeUpsert', recipe: { id: r.id, groups: [...groupsOf(r), existing] } });
     groupsSheet(r.id);
+  },
+  'item-save'(form) {
+    const item = store.state('shopping').items.find((i) => i.id === form.dataset.id);
+    const name = store.cleanItem(form.item.value);
+    if (!name) { toast('Type a name, or remove the item with ✕'); return; }
+    if (item && name !== item.name) store.change({ type: 'renameItem', id: item.id, name });
+    closeSheet();
   },
   'add-item'(form) {
     const names = store.splitItems(form.item.value);
