@@ -231,38 +231,59 @@ function scheduleSync(delay = 400) {
 
 const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan' };
 
-export async function sync() {
-  if (!isConfigured() || status.syncing) return;
+// Only one save runs at a time. If something changes while a save is
+// running, it goes up straight after, and anyone waiting on sync() waits
+// for that too.
+let running = null;
+let again = false;
+
+export function sync() {
+  if (!isConfigured()) return Promise.resolve();
+  if (running) { again = true; return running; }
+  running = runSync();
+  return running;
+}
+
+async function syncOnce() {
+  for (const name of Object.keys(FILES)) {
+    const ops = queue.filter((op) => FILE_OF[op.type] === name);
+    for (let attempt = 0; ; attempt++) {
+      const { data, sha } = await readFile(name);
+      if (!ops.length) { remote[name] = data; break; }
+      const updated = apply(data, ops);
+      try {
+        await writeFile(name, updated, sha, MESSAGES[name]);
+        remote[name] = updated;
+        const done = new Set(ops.map((o) => o.opId));
+        queue = queue.filter((o) => !done.has(o.opId));
+        break;
+      } catch (err) {
+        if ((err.status === 409 || err.status === 422) && attempt < 5) continue; // someone else saved first
+        throw err;
+      }
+    }
+    persist();
+    notify();
+  }
+}
+
+async function runSync() {
   status.syncing = true;
   notify();
   try {
-    for (const name of Object.keys(FILES)) {
-      const ops = queue.filter((op) => FILE_OF[op.type] === name);
-      for (let attempt = 0; ; attempt++) {
-        const { data, sha } = await readFile(name);
-        if (!ops.length) { remote[name] = data; break; }
-        const updated = apply(data, ops);
-        try {
-          await writeFile(name, updated, sha, MESSAGES[name]);
-          remote[name] = updated;
-          const done = new Set(ops.map((o) => o.opId));
-          queue = queue.filter((o) => !done.has(o.opId));
-          break;
-        } catch (err) {
-          if ((err.status === 409 || err.status === 422) && attempt < 5) continue; // someone else saved first
-          throw err;
-        }
-      }
-      persist();
-      notify();
-    }
+    do {
+      again = false;
+      await syncOnce();
+    } while (again);
     status.error = null;
     status.lastSync = new Date();
   } catch (err) {
+    again = false;
     status.error = err instanceof ApiError ? err.message : 'Offline. Changes will save when you\'re back online.';
     scheduleSync(15000);
   } finally {
     status.syncing = false;
+    running = null;
     persist();
     notify();
   }

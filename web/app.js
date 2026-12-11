@@ -33,6 +33,13 @@ function shoppingName(text) {
 
 const isHeading = (line) => line.trim().endsWith(':');
 
+// A recipe still "reading" after this long has almost certainly got stuck.
+const STUCK_AFTER_MS = 30 * 60 * 1000;
+function isStuck(r) {
+  const started = Date.parse(r.startedAt || r.createdAt || '');
+  return r.status === 'working' && !Number.isNaN(started) && Date.now() - started > STUCK_AFTER_MS;
+}
+
 function listText(items) {
   if (!items.length) return 'My shopping list is empty.';
   return ['My shopping list (from Jarvis):', ...items.map((i) => `- ${i.name}${i.note ? ` (for ${i.note})` : ''}`)].join('\n');
@@ -117,7 +124,8 @@ function renderRecipes() {
       <li data-action="open-recipe" data-id="${r.id}">
         <div class="thumb" data-image="${esc(r.image || r.imageUrl || '')}"></div>
         <div><strong>${esc(r.title || 'Recipe')}</strong>
-        <small>${r.status === 'working' ? '<span class="badge working">Jarvis is reading this…</span>'
+        <small>${isStuck(r) ? '<span class="badge failed">This seems to be stuck</span>'
+          : r.status === 'working' ? '<span class="badge working">Jarvis is reading this…</span>'
           : r.status === 'failed' ? '<span class="badge failed">Couldn\'t read this</span>'
           : esc([(r.ingredients || []).filter((x) => !isHeading(x)).length + ' ingredients', r.totalTime].filter(Boolean).join(' · '))}</small></div>
       </li>`).join('')}</ul>`;
@@ -140,7 +148,12 @@ function renderRecipe(id) {
   if (!r) { main.innerHTML = `${header('Recipe')}<p class="empty">This recipe isn't here any more. <a href="#/recipes">Back to recipes</a></p>`; return; }
   const back = `<a class="back" href="#/recipes">‹ Recipes</a>`;
   if (r.status === 'working') {
-    main.innerHTML = `${back}<section class="card"><h1>Reading the recipe…</h1><p>Jarvis is watching, listening and writing it up. This usually takes 2 to 4 minutes. You can leave this page.</p><p class="muted">${esc(r.sourceUrl)}</p></section>`;
+    const stuck = isStuck(r);
+    main.innerHTML = `${back}<section class="card">${stuck
+      ? '<h1>This seems to be stuck</h1><p>Jarvis has been reading this for over half an hour, so something probably went wrong. You can try again or remove it.</p>'
+      : '<h1>Reading the recipe…</h1><p>Jarvis is watching, listening and writing it up. This usually takes 2 to 4 minutes. You can leave this page.</p>'}
+      <p class="muted">${esc(r.sourceUrl)}</p>
+      <div class="buttons">${stuck && r.sourceUrl ? `<button class="primary" data-action="retry-recipe" data-id="${r.id}">Try again</button>` : ''}<button class="danger" data-action="delete-recipe" data-id="${r.id}">Remove</button></div></section>`;
     return;
   }
   if (r.status === 'failed') {
@@ -240,7 +253,13 @@ function openSheet(html) {
   const first = sheetRoot.querySelector('input, textarea');
   if (first && !first.dataset.noautofocus) setTimeout(() => first.focus(), 50);
 }
-function closeSheet() { sheetRoot.classList.remove('open'); sheetRoot.innerHTML = ''; }
+// Changes made while a sheet is open aren't drawn behind it, so redraw the page when it closes.
+function closeSheet(redraw = true) {
+  const wasOpen = sheetRoot.classList.contains('open');
+  sheetRoot.classList.remove('open');
+  sheetRoot.innerHTML = '';
+  if (redraw && wasOpen) render();
+}
 
 function newRecipeSheet(prefill = '') {
   openSheet(`<h2>New recipe</h2>
@@ -312,7 +331,7 @@ function editSheet(r) {
 
 async function importLink(url, existingId) {
   const id = existingId || store.newId();
-  store.change({ type: 'recipeUpsert', recipe: { id, status: 'working', title: 'Reading recipe…', sourceUrl: url, error: null, createdAt: store.nowISO() } });
+  store.change({ type: 'recipeUpsert', recipe: { id, status: 'working', title: 'Reading recipe…', sourceUrl: url, error: null, startedAt: store.nowISO(), ...(existingId ? {} : { createdAt: store.nowISO() }) } });
   await store.sync();
   try {
     await store.startRecipeImport(url, id);
@@ -472,11 +491,11 @@ store.onChange(() => {
   if (key !== lastRender) { lastRender = key; if (!sheetRoot.classList.contains('open')) render(); }
   renderStatus();
 });
-window.addEventListener('hashchange', () => { closeSheet(); render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { closeSheet(false); render(); window.scrollTo(0, 0); });
 
 // Keep checking while Jarvis is reading a recipe.
 setInterval(() => {
-  if (!document.hidden && store.state('recipes').recipes.some((r) => r.status === 'working')) store.sync();
+  if (!document.hidden && store.state('recipes').recipes.some((r) => r.status === 'working' && !isStuck(r))) store.sync();
 }, 15000);
 
 // Links shared into Jarvis: index.html?url=…
