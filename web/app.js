@@ -1,9 +1,12 @@
 import * as store from './store.js';
+import * as crew from './crew.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const main = $('#main');
 const sheetRoot = $('#sheet');
+// Made here (not in index.html) so a newer app.js never depends on an older cached page.
+document.body.insertAdjacentHTML('beforeend', `<div id="cheer" aria-hidden="true"></div><svg id="crew-defs" width="0" height="0" aria-hidden="true" focusable="false">${crew.DEFS}</svg>`);
 
 // ---------------------------------------------------------------- helpers
 
@@ -13,6 +16,29 @@ function toast(text) {
   el.classList.add('show');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => el.classList.remove('show'), Math.max(2600, text.length * 70));
+}
+
+// A crew friend pops up and cheers when something is ticked off.
+function cheer(kind) {
+  const el = $('#cheer');
+  el.innerHTML = crew.friend(kind, 'cheer', 'friend pop');
+  el.classList.remove('show');
+  void el.offsetWidth; // restart the animation
+  el.classList.add('show');
+  clearTimeout(cheer.timer);
+  cheer.timer = setTimeout(() => el.classList.remove('show'), 1600);
+}
+
+const FAVOURITES = 'Favourites';
+const groupsOf = (r) => (Array.isArray(r.groups) ? r.groups : []);
+function allGroups() {
+  const names = new Set();
+  store.state('recipes').recipes.forEach((r) => groupsOf(r).forEach((g) => names.add(g)));
+  names.delete(FAVOURITES);
+  return [FAVOURITES, ...[...names].sort((a, b) => a.localeCompare(b))];
+}
+function recipeFriend(r) {
+  return crew.exactFriend(r.title) || crew.exactFriend((r.ingredients || []).join(' ')) || crew.friendById(r.id);
 }
 
 function route() {
@@ -92,14 +118,31 @@ function renderWelcome() {
 
 // ---- Shopping
 
+let cheering = null;
+
+function islandFor(items) {
+  const got = items.filter((i) => i.done).length;
+  const friends = ['pip', ...new Set(items.map((i) => crew.exactFriend(i.name)).filter((k) => k && k !== 'pip'))].slice(0, 6);
+  if (cheering && !friends.includes(cheering)) friends[Math.min(friends.length, 5)] = cheering;
+  const caption = !items.length ? 'Add something and watch the island grow'
+    : got === items.length ? 'All done! The island is in full bloom'
+    : `${got} of ${items.length} ticked off`;
+  return `${crew.island({ growth: items.length ? got / items.length : 0, friends, cheer: cheering, label: esc(caption) })}<p class="caption">${esc(caption)}</p>`;
+}
+
 function renderShopping() {
   const items = store.state('shopping').items;
   const toBuy = items.filter((i) => !i.done);
   const got = items.filter((i) => i.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
-  const row = (i) => `<li class="item ${i.done ? 'done' : ''}" data-action="toggle" data-id="${i.id}">
+  const row = (i) => {
+    const kind = crew.exactFriend(i.name);
+    return `<li class="item ${i.done ? 'done' : ''}" data-action="toggle" data-id="${i.id}">
       <span class="check"></span><span class="label">${esc(i.name)}${i.note ? `<small>for ${esc(i.note)}</small>` : ''}</span>
+      ${kind ? crew.friend(kind, i.done ? 'cheer' : 'happy', 'friend mini') : ''}
       <button class="icon del" data-action="delete-item" data-id="${i.id}" aria-label="Remove">✕</button></li>`;
+  };
   main.innerHTML = `${header('Shopping', `<button class="icon" data-action="share-list" aria-label="Share">⇪</button>`)}
+    <div class="world">${islandFor(items)}</div>
     <form class="add" data-action="add-item"><input name="item" placeholder="Add an item…" autocomplete="off" enterkeyhint="done"><button class="primary">Add</button></form>
     <div class="buttons">
       <button data-action="copy-list" ${toBuy.length ? '' : 'disabled'}>Copy list for Claude</button>
@@ -112,23 +155,44 @@ function renderShopping() {
 // ---- Recipes
 
 let recipeSearch = '';
+let recipeGroup = '';
+
+function recipeCard(r) {
+  const busy = r.status === 'working' && !isStuck(r);
+  const kind = busy ? 'pip' : recipeFriend(r);
+  const fav = groupsOf(r).includes(FAVOURITES);
+  const sub = isStuck(r) ? '<span class="badge failed">This seems to be stuck</span>'
+    : busy ? '<span class="badge working">Jarvis is reading this…</span>'
+    : r.status === 'failed' ? '<span class="badge failed">Couldn\'t read this</span>'
+    : esc([(r.ingredients || []).filter((x) => !isHeading(x)).length + ' ingredients', r.totalTime].filter(Boolean).join(' · '));
+  const img = r.image || r.imageUrl || '';
+  return `<li class="rcard" data-action="open-recipe" data-id="${r.id}">
+    <div class="art ${img ? 'photo' : ''} k-${kind}" ${img ? `data-image="${esc(img)}"` : ''}>
+      ${crew.friend(kind, busy ? 'sleep' : 'happy', img ? 'friend badge-friend' : 'friend')}
+      ${busy ? '<span class="bubble">reading…</span>' : ''}
+      ${r.status === 'working' || r.status === 'failed' ? '' : `<button class="heart ${fav ? 'on' : ''}" data-action="favourite" data-id="${r.id}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}" aria-pressed="${fav}">${fav ? '♥\uFE0E' : '♡\uFE0E'}</button>`}
+    </div>
+    <div class="txt"><strong>${esc(r.title || 'Recipe')}</strong><small>${sub}</small></div>
+  </li>`;
+}
 
 function renderRecipes() {
+  const chipsScroll = $('.chips')?.scrollLeft || 0;
   const recipes = store.state('recipes').recipes;
+  const groups = allGroups();
+  if (recipeGroup && !groups.includes(recipeGroup)) recipeGroup = '';
   const q = recipeSearch.trim().toLowerCase();
-  const shown = q ? recipes.filter((r) => (r.title || '').toLowerCase().includes(q) || (r.ingredients || []).some((i) => i.toLowerCase().includes(q))) : recipes;
+  let shown = recipeGroup ? recipes.filter((r) => groupsOf(r).includes(recipeGroup)) : recipes;
+  if (q) shown = shown.filter((r) => (r.title || '').toLowerCase().includes(q) || (r.ingredients || []).some((i) => i.toLowerCase().includes(q)));
+  const chip = (name, label) => `<button class="chip ${recipeGroup === name ? 'on' : ''}" data-action="recipe-group" data-group="${esc(name)}">${label}</button>`;
   main.innerHTML = `${header('Recipes', `<button class="primary small" data-action="new-recipe">+ Add</button>`)}
-    ${recipes.length ? `<input class="search" type="search" placeholder="Search recipes or ingredients" value="${esc(recipeSearch)}" data-input="recipe-search">` : ''}
-    ${recipes.length ? '' : `<p class="empty">No recipes yet. Tap + Add and paste a link, or tap Share → Save to Jarvis in Instagram, YouTube or Safari.</p>`}
-    <ul class="recipes">${shown.map((r) => `
-      <li data-action="open-recipe" data-id="${r.id}">
-        <div class="thumb" data-image="${esc(r.image || r.imageUrl || '')}"></div>
-        <div><strong>${esc(r.title || 'Recipe')}</strong>
-        <small>${isStuck(r) ? '<span class="badge failed">This seems to be stuck</span>'
-          : r.status === 'working' ? '<span class="badge working">Jarvis is reading this…</span>'
-          : r.status === 'failed' ? '<span class="badge failed">Couldn\'t read this</span>'
-          : esc([(r.ingredients || []).filter((x) => !isHeading(x)).length + ' ingredients', r.totalTime].filter(Boolean).join(' · '))}</small></div>
-      </li>`).join('')}</ul>`;
+    ${recipes.length ? `<input class="search" type="search" placeholder="Search recipes or ingredients" value="${esc(recipeSearch)}" data-input="recipe-search">
+    <div class="chips">${chip('', 'All')}${groups.map((g) => chip(g, g === FAVOURITES ? '♥\uFE0E Favourites' : esc(g))).join('')}</div>` : ''}
+    ${recipes.length ? '' : `<div class="empty">${crew.friend('pip', 'sleep', 'friend big')}<p>No recipes yet. Tap + Add and paste a link, or tap Share → Save to Jarvis in Instagram, YouTube or Safari.</p></div>`}
+    ${recipes.length && !shown.length ? `<p class="empty">${recipeGroup && !q ? `Nothing in ${esc(recipeGroup === FAVOURITES ? 'your favourites' : recipeGroup)} yet. Open a recipe and tap ${recipeGroup === FAVOURITES ? 'the heart' : 'Groups'} to add it.` : 'No recipes match that.'}</p>` : ''}
+    <ul class="recipes">${shown.map(recipeCard).join('')}</ul>`;
+  const chips = $('.chips');
+  if (chips) { chips.scrollLeft = chipsScroll; chips.querySelector('.chip.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
   loadImages();
 }
 
@@ -151,7 +215,7 @@ function renderRecipe(id) {
     const stuck = isStuck(r);
     main.innerHTML = `${back}<section class="card">${stuck
       ? '<h1>This seems to be stuck</h1><p>Jarvis has been reading this for over half an hour, so something probably went wrong. You can try again or remove it.</p>'
-      : '<h1>Reading the recipe…</h1><p>Jarvis is watching, listening and writing it up. This usually takes 2 to 4 minutes. You can leave this page.</p>'}
+      : `<div class="center">${crew.friend('pip', 'sleep', 'friend big')}</div><h1>Reading the recipe…</h1><p>Jarvis is watching, listening and writing it up. This usually takes 2 to 4 minutes. You can leave this page.</p>`}
       <p class="muted">${esc(r.sourceUrl)}</p>
       <div class="buttons">${stuck && r.sourceUrl ? `<button class="primary" data-action="retry-recipe" data-id="${r.id}">Try again</button>` : ''}<button class="danger" data-action="delete-recipe" data-id="${r.id}">Remove</button></div></section>`;
     return;
@@ -168,13 +232,16 @@ function renderRecipe(id) {
   main.innerHTML = `${back}
     <article class="recipe-page">
       ${r.image || r.imageUrl ? `<div class="hero" data-image="${esc(r.image || r.imageUrl)}"></div>` : ''}
-      <h1>${esc(r.title)}</h1>
+      <div class="titlerow"><h1>${esc(r.title)}</h1>${crew.friend(recipeFriend(r), 'happy', 'friend title-friend')}</div>
+      ${groupsOf(r).length ? `<div class="chips small">${groupsOf(r).map((g) => `<span class="chip on">${g === FAVOURITES ? '♥\uFE0E Favourites' : esc(g)}</span>`).join('')}</div>` : ''}
       ${r.summary ? `<p class="summary">${esc(r.summary)}</p>` : ''}
       <p class="meta">${[r.servings && `Serves ${esc(r.servings)}`, r.totalTime && esc(r.totalTime)].filter(Boolean).join(' · ')}
         ${host ? ` · <a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${esc(host)}</a>` : ''}</p>
       <div class="buttons noprint">
         <button class="primary" data-action="shop-recipe" data-id="${r.id}" ${(r.ingredients || []).length ? '' : 'disabled'}>Add ingredients to list</button>
         <button data-action="plan-recipe" data-id="${r.id}">Add to meal plan</button>
+        <button class="heartbtn ${groupsOf(r).includes(FAVOURITES) ? 'on' : ''}" data-action="favourite" data-id="${r.id}" aria-pressed="${groupsOf(r).includes(FAVOURITES)}">${groupsOf(r).includes(FAVOURITES) ? '♥\uFE0E Favourite' : '♡\uFE0E Favourite'}</button>
+        <button data-action="groups" data-id="${r.id}">Groups</button>
       </div>
       ${(r.uncertain || []).length ? `<div class="warn noprint"><strong>Worth checking</strong><ul>${r.uncertain.map((u) => `<li>${esc(u)}</li>`).join('')}</ul></div>` : ''}
       <div class="columns">
@@ -209,8 +276,11 @@ function renderPlan() {
     ${days.map((d) => {
       const key = dateKey(d);
       const dayMeals = meals.filter((m) => m.date === key).sort((a, b) => MEALS.indexOf(a.meal) - MEALS.indexOf(b.meal));
+      const first = dayMeals[0];
+      const firstRecipe = first && first.recipeId && recipes.find((x) => x.id === first.recipeId);
+      const kind = first ? (firstRecipe ? recipeFriend(firstRecipe) : crew.friendFor(first.title, null)) : null;
       return `<section class="day ${key === today ? 'today' : ''}">
-        <h2>${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}${key === today ? ' <span class="badge">Today</span>' : ''}</h2>
+        <h2 class="dayhead">${crew.tinyIsland(kind, key === today)}<span>${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}${key === today ? ' <span class="badge">Today</span>' : ''}</span></h2>
         <ul class="list">${dayMeals.map((m) => {
           const r = m.recipeId && recipes.find((x) => x.id === m.recipeId);
           return `<li class="meal"><span class="mealtype">${esc(m.meal)}</span>
@@ -259,6 +329,20 @@ function closeSheet(redraw = true) {
   sheetRoot.classList.remove('open');
   sheetRoot.innerHTML = '';
   if (redraw && wasOpen) render();
+}
+
+// Groups the user makes up (Easy dinners, Healthy…). A group exists while a recipe is in it.
+function groupsSheet(id) {
+  const r = findRecipe(id);
+  if (!r) return;
+  const mine = groupsOf(r);
+  const names = [...new Set([...allGroups(), ...mine])];
+  openSheet(`<h2>Groups</h2>
+    <p class="muted">Pick the groups for “${esc(r.title)}”, or make a new one.</p>
+    <ul class="list">${names.map((g) => `<li class="item ${mine.includes(g) ? 'chosen' : ''}" data-action="group-toggle" data-id="${r.id}" data-group="${esc(g)}">
+      <span class="check"></span><span class="label">${g === FAVOURITES ? '♥\uFE0E Favourites' : esc(g)}</span></li>`).join('')}</ul>
+    <form class="add newgroup" data-action="group-new" data-id="${r.id}"><input name="name" placeholder="New group, e.g. Easy dinners" maxlength="40" autocomplete="off" enterkeyhint="done" data-noautofocus="1"><button class="primary">Add</button></form>
+    <button class="wide" data-action="close-sheet">Done</button>`);
 }
 
 function newRecipeSheet(prefill = '') {
@@ -363,7 +447,34 @@ async function importLink(url, existingId) {
 const actions = {
   toggle(el) {
     const item = store.state('shopping').items.find((i) => i.id === el.dataset.id);
-    if (item) store.change({ type: 'toggleItem', id: item.id, done: !item.done });
+    if (!item) return;
+    if (!item.done) {
+      const kind = crew.friendFor(item.name);
+      cheering = kind;
+      clearTimeout(actions.toggle.timer);
+      // Only the island is redrawn, so typing in the add box isn't interrupted.
+      actions.toggle.timer = setTimeout(() => { cheering = null; const w = $('.world'); if (w && route().page === 'shopping') w.innerHTML = islandFor(store.state('shopping').items); }, 1800);
+      cheer(kind);
+    }
+    store.change({ type: 'toggleItem', id: item.id, done: !item.done });
+  },
+  favourite(el, e) {
+    e.stopPropagation();
+    const r = findRecipe(el.dataset.id);
+    if (!r) return;
+    const on = !groupsOf(r).includes(FAVOURITES);
+    store.change({ type: 'recipeUpsert', recipe: { id: r.id, groups: on ? [FAVOURITES, ...groupsOf(r)] : groupsOf(r).filter((g) => g !== FAVOURITES) } });
+    if (on) cheer(recipeFriend(r));
+  },
+  'recipe-group'(el) { recipeGroup = el.dataset.group; renderRecipes(); },
+  groups(el) { groupsSheet(el.dataset.id); },
+  'group-toggle'(el) {
+    const r = findRecipe(el.dataset.id);
+    if (!r) return;
+    const g = el.dataset.group;
+    const has = groupsOf(r).includes(g);
+    store.change({ type: 'recipeUpsert', recipe: { id: r.id, groups: has ? groupsOf(r).filter((x) => x !== g) : [...groupsOf(r), g] } });
+    groupsSheet(r.id);
   },
   'delete-item'(el, e) { e.stopPropagation(); store.change({ type: 'deleteItems', ids: [el.dataset.id] }); },
   'clear-done'() { store.change({ type: 'deleteItems', ids: store.state('shopping').items.filter((i) => i.done).map((i) => i.id) }); },
@@ -437,6 +548,14 @@ const actions = {
 };
 
 const forms = {
+  'group-new'(form) {
+    const r = findRecipe(form.dataset.id);
+    const name = form.name.value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!r || !name) return;
+    const existing = allGroups().find((g) => g.toLowerCase() === name.toLowerCase()) || name;
+    if (!groupsOf(r).includes(existing)) store.change({ type: 'recipeUpsert', recipe: { id: r.id, groups: [...groupsOf(r), existing] } });
+    groupsSheet(r.id);
+  },
   'add-item'(form) {
     const names = store.splitItems(form.item.value);
     if (!names.length) return;
