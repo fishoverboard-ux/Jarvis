@@ -37,17 +37,21 @@ export const isConfigured = () => { const s = getSettings(); return !!(s.owner &
 
 // ---------------------------------------------------------------- GitHub API
 
-const API_TIMEOUT_MS = 20000;
+const API_TIMEOUT_MS = 20000; // to start answering
+const API_BODY_TIMEOUT_MS = 120000; // to finish sending the reply (slow mobile data)
 
 async function api(path, options = {}) {
   const s = getSettings();
   // Give up on a request that hangs (it can happen when iOS pauses the app),
-  // so saving and importing never wait for ever. The timer is left running
-  // so it also covers reading the reply; aborting a finished request does nothing.
+  // so saving and importing never wait for ever. Once GitHub starts answering,
+  // the reply gets a longer allowance; aborting a finished request does nothing.
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  let timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
-    return await fetchRepo(s, path, options, controller.signal);
+    const res = await fetchRepo(s, path, options, controller.signal);
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), API_BODY_TIMEOUT_MS);
+    return res;
   } catch (err) {
     clearTimeout(timer);
     if (err.name === 'AbortError') throw new Error('GitHub took too long to answer. Please try again.');
@@ -301,7 +305,9 @@ async function runSync() {
     status.lastSync = new Date();
   } catch (err) {
     again = false;
-    status.error = err instanceof ApiError ? err.message : 'Offline. Changes will save when you\'re back online.';
+    status.error = err instanceof ApiError ? err.message
+      : err.name === 'AbortError' || /too long/.test(err.message) ? 'GitHub is slow to answer. Jarvis will keep trying.'
+      : 'Offline. Changes will save when you\'re back online.';
     scheduleSync(15000);
   } finally {
     status.syncing = false;
