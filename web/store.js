@@ -37,11 +37,29 @@ export const isConfigured = () => { const s = getSettings(); return !!(s.owner &
 
 // ---------------------------------------------------------------- GitHub API
 
+const API_TIMEOUT_MS = 20000;
+
 async function api(path, options = {}) {
   const s = getSettings();
+  // Give up on a request that hangs (it can happen when iOS pauses the app),
+  // so saving and importing never wait for ever.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  try {
+    return await fetchRepo(s, path, options, controller.signal);
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('GitHub took too long to answer. Please try again.');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchRepo(s, path, options, signal) {
   const res = await fetch(`https://api.github.com/repos/${s.owner}/${s.repo}${path ? `/${path}` : ''}`, {
     cache: 'no-store',
     ...options,
+    signal,
     headers: {
       Authorization: `Bearer ${s.token}`,
       Accept: 'application/vnd.github+json',
@@ -239,6 +257,7 @@ let again = false;
 
 export function sync() {
   if (!isConfigured()) return Promise.resolve();
+  clearTimeout(syncTimer); // this run covers anything a timer was waiting to save
   if (running) { again = true; return running; }
   running = runSync();
   return running;

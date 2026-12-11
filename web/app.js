@@ -493,8 +493,11 @@ store.onChange(() => {
 });
 window.addEventListener('hashchange', () => { closeSheet(false); render(); window.scrollTo(0, 0); });
 
-// Keep checking while Jarvis is reading a recipe.
+// Keep checking while Jarvis is reading a recipe, and redraw when one gets stuck.
+let stuckIds = '';
 setInterval(() => {
+  const nowStuck = store.state('recipes').recipes.filter(isStuck).map((r) => r.id).join(',');
+  if (nowStuck !== stuckIds) { stuckIds = nowStuck; if (!sheetRoot.classList.contains('open')) render(); }
   if (!document.hidden && store.state('recipes').recipes.some((r) => r.status === 'working' && !isStuck(r))) store.sync();
 }, 15000);
 
