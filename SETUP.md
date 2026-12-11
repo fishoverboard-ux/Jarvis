@@ -6,7 +6,7 @@ About 20 minutes, once. You'll need your iPhone and a computer with a web browse
 ## 1. GitHub (on the computer)
 
 1. **Make the app repo public.** Open github.com/YOUR-USERNAME/jarvis → **Settings** → scroll to the bottom → **Change visibility** → **Public**. (Only the app's code is in here. Your data stays private.)
-2. **Turn on the website.** Same repo → **Settings** → **Pages** → under *Build and deployment*, set **Source** to **GitHub Actions**. Then tell Claude, who will publish it. Your app will live at `https://YOUR-USERNAME.github.io/jarvis/`.
+2. **Turn on the website.** Same repo → **Settings** → **Pages** → under *Build and deployment*, set **Source** to **GitHub Actions**. Then tell Claude, who will publish it. Your app will live at `https://YOUR-USERNAME.github.io/Jarvis/`.
 3. **Add your Claude key to the data repo.**
    - On console.anthropic.com (sign up if needed, separate from the Claude chat app): **Billing** → add £5 of credit. Then **API Keys** → **Create Key** → name it *Jarvis* → copy it.
    - Open github.com/YOUR-USERNAME/jarvis-data → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
@@ -19,7 +19,7 @@ About 20 minutes, once. You'll need your iPhone and a computer with a web browse
 
 ## 2. Put Jarvis on your iPhone
 
-1. In **Safari** on the iPhone, open `https://YOUR-USERNAME.github.io/jarvis/`.
+1. In **Safari** on the iPhone, open `https://YOUR-USERNAME.github.io/Jarvis/` (with a capital J: the address is case-sensitive).
 2. Tap **Share** (the square with an arrow) → **Add to Home Screen** → **Add**.
 3. Open Jarvis from the home screen. Tap **Connect Jarvis**, paste the token, check your username, and tap **Save and connect**.
 

@@ -37,11 +37,33 @@ export const isConfigured = () => { const s = getSettings(); return !!(s.owner &
 
 // ---------------------------------------------------------------- GitHub API
 
+const API_TIMEOUT_MS = 20000; // to start answering
+const API_BODY_TIMEOUT_MS = 120000; // to finish sending the reply (slow mobile data)
+
 async function api(path, options = {}) {
   const s = getSettings();
+  // Give up on a request that hangs (it can happen when iOS pauses the app),
+  // so saving and importing never wait for ever. Once GitHub starts answering,
+  // the reply gets a longer allowance; aborting a finished request does nothing.
+  const controller = new AbortController();
+  let timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  try {
+    const res = await fetchRepo(s, path, options, controller.signal);
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), API_BODY_TIMEOUT_MS);
+    return res;
+  } catch (err) {
+    clearTimeout(timer);
+    if (err.name === 'AbortError') throw new Error('GitHub took too long to answer. Please try again.');
+    throw err;
+  }
+}
+
+async function fetchRepo(s, path, options, signal) {
   const res = await fetch(`https://api.github.com/repos/${s.owner}/${s.repo}${path ? `/${path}` : ''}`, {
     cache: 'no-store',
     ...options,
+    signal,
     headers: {
       Authorization: `Bearer ${s.token}`,
       Accept: 'application/vnd.github+json',
@@ -130,9 +152,12 @@ export async function imageURL(path) {
   if (/^https?:/.test(path)) return path;
   if (!imageCache.has(path)) {
     imageCache.set(path, (async () => {
-      const res = await api(`contents/${path}`, { headers: { Accept: 'application/vnd.github.raw' } });
-      if (!res.ok) return null;
-      return URL.createObjectURL(await res.blob());
+      try {
+        const res = await api(`contents/${path}`, { headers: { Accept: 'application/vnd.github.raw' } });
+        if (res.ok) return URL.createObjectURL(await res.blob());
+      } catch { /* offline or too slow */ }
+      imageCache.delete(path); // try again next time the picture is shown
+      return null;
     })());
   }
   return imageCache.get(path);
@@ -231,38 +256,62 @@ function scheduleSync(delay = 400) {
 
 const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan' };
 
-export async function sync() {
-  if (!isConfigured() || status.syncing) return;
+// Only one save runs at a time. If something changes while a save is
+// running, it goes up straight after, and anyone waiting on sync() waits
+// for that too.
+let running = null;
+let again = false;
+
+export function sync() {
+  if (!isConfigured()) return Promise.resolve();
+  clearTimeout(syncTimer); // this run covers anything a timer was waiting to save
+  if (running) { again = true; return running; }
+  running = runSync();
+  return running;
+}
+
+async function syncOnce() {
+  for (const name of Object.keys(FILES)) {
+    const ops = queue.filter((op) => FILE_OF[op.type] === name);
+    for (let attempt = 0; ; attempt++) {
+      const { data, sha } = await readFile(name);
+      if (!ops.length) { remote[name] = data; break; }
+      const updated = apply(data, ops);
+      try {
+        await writeFile(name, updated, sha, MESSAGES[name]);
+        remote[name] = updated;
+        const done = new Set(ops.map((o) => o.opId));
+        queue = queue.filter((o) => !done.has(o.opId));
+        break;
+      } catch (err) {
+        if ((err.status === 409 || err.status === 422) && attempt < 5) continue; // someone else saved first
+        throw err;
+      }
+    }
+    persist();
+    notify();
+  }
+}
+
+async function runSync() {
   status.syncing = true;
   notify();
   try {
-    for (const name of Object.keys(FILES)) {
-      const ops = queue.filter((op) => FILE_OF[op.type] === name);
-      for (let attempt = 0; ; attempt++) {
-        const { data, sha } = await readFile(name);
-        if (!ops.length) { remote[name] = data; break; }
-        const updated = apply(data, ops);
-        try {
-          await writeFile(name, updated, sha, MESSAGES[name]);
-          remote[name] = updated;
-          const done = new Set(ops.map((o) => o.opId));
-          queue = queue.filter((o) => !done.has(o.opId));
-          break;
-        } catch (err) {
-          if ((err.status === 409 || err.status === 422) && attempt < 5) continue; // someone else saved first
-          throw err;
-        }
-      }
-      persist();
-      notify();
-    }
+    do {
+      again = false;
+      await syncOnce();
+    } while (again);
     status.error = null;
     status.lastSync = new Date();
   } catch (err) {
-    status.error = err instanceof ApiError ? err.message : 'Offline. Changes will save when you\'re back online.';
+    again = false;
+    status.error = err instanceof ApiError ? err.message
+      : err.name === 'AbortError' || /too long/.test(err.message) ? 'GitHub is slow to answer. Jarvis will keep trying.'
+      : 'Offline. Changes will save when you\'re back online.';
     scheduleSync(15000);
   } finally {
     status.syncing = false;
+    running = null;
     persist();
     notify();
   }
