@@ -1,0 +1,209 @@
+"""Builds the two iPhone Shortcuts for Jarvis as unsigned .shortcut files (XML plists).
+
+  python3 shortcuts/make_shortcuts.py OWNER [DATA_REPO]
+
+Writes shortcuts/Save to Jarvis.plist and shortcuts/Add to Jarvis.plist. On a Mac, sign each one with
+  shortcuts sign --mode anyone --input "Save to Jarvis.plist" --output "Save to Jarvis.shortcut"
+then open the .shortcut file to add it. No secrets are stored here: the GitHub token is asked for when
+the Shortcut is added (an import question), so the files are safe to keep in a public repo.
+
+Why ready-made files: building these by hand in the Shortcuts app failed repeatedly (the link step was
+not wired, so GitHub got an empty url). These accept any shared content, pull the first link out of it
+with a regex (falling back to the clipboard), and say in plain words what went wrong.
+"""
+import os
+import plistlib
+import sys
+import uuid
+
+OBJ = "￼"  # Shortcuts marks a variable's place in text with this character
+ALL_INPUT_TYPES = [
+    "WFAppContentItem", "WFAppStoreAppContentItem", "WFArticleContentItem", "WFContactContentItem",
+    "WFDateContentItem", "WFEmailAddressContentItem", "WFFolderContentItem", "WFGenericFileContentItem",
+    "WFImageContentItem", "WFiTunesProductContentItem", "WFLocationContentItem", "WFDCMapsLinkContentItem",
+    "WFAVAssetContentItem", "WFPDFContentItem", "WFPhoneNumberContentItem", "WFRichTextContentItem",
+    "WFSafariWebPageContentItem", "WFStringContentItem", "WFURLContentItem",
+]
+LINK_PATTERN = r"""https?://[^\s"'<>\\]+"""
+
+
+def uid():
+    return str(uuid.uuid4()).upper()
+
+
+def out(action, name):
+    """A reference to an action's output."""
+    return {"Type": "ActionOutput", "OutputUUID": action["WFWorkflowActionParameters"]["UUID"], "OutputName": name}
+
+
+SHORTCUT_INPUT = {"Type": "ExtensionInput"}
+CLIPBOARD = {"Type": "Clipboard"}
+
+
+def text(*parts):
+    """Text with variables: parts are plain strings or references from out()."""
+    s, attachments = "", {}
+    for p in parts:
+        if isinstance(p, str):
+            s += p
+        else:
+            attachments["{%d, 1}" % utf16_len(s)] = p
+            s += OBJ
+    if not attachments:
+        return s
+    return {"Value": {"string": s, "attachmentsByRange": attachments}, "WFSerializationType": "WFTextTokenString"}
+
+
+def utf16_len(s):
+    return len(s.encode("utf-16-le")) // 2
+
+
+def var(ref):
+    return {"Value": ref, "WFSerializationType": "WFTextTokenAttachment"}
+
+
+def action(ident, **params):
+    params.setdefault("UUID", uid())
+    return {"WFWorkflowActionIdentifier": "is.workflow.actions." + ident, "WFWorkflowActionParameters": params}
+
+
+def text_action(*parts):
+    return action("gettext", WFTextActionText=text(*parts))
+
+
+def dict_items(pairs):
+    items = []
+    for key, value in pairs:
+        if isinstance(value, list):  # nested dictionary
+            items.append({"WFItemType": 1, "WFKey": text(key), "WFValue": {
+                "Value": {"Value": {"WFDictionaryFieldValueItems": dict_items(value)},
+                          "WFSerializationType": "WFDictionaryFieldValue"},
+                "WFSerializationType": "WFDictionaryFieldValue"}})
+        else:
+            items.append({"WFItemType": 0, "WFKey": text(key), "WFValue": text(*value) if isinstance(value, tuple) else text(value)})
+    return items
+
+
+def dictionary(pairs):
+    return {"Value": {"WFDictionaryFieldValueItems": dict_items(pairs)}, "WFSerializationType": "WFDictionaryFieldValue"}
+
+
+def post_dispatch(url, token_action, inputs):
+    return action(
+        "downloadurl",
+        WFURL=url,
+        WFHTTPMethod="POST",
+        ShowHeaders=True,
+        WFHTTPHeaders=dictionary([
+            ("Authorization", (out(token_action, "Text"),)),
+            ("Accept", "application/vnd.github+json"),
+            ("X-GitHub-Api-Version", "2022-11-28"),
+        ]),
+        WFHTTPBodyType="JSON",
+        WFJSONValues=dictionary([("ref", "main"), ("inputs", inputs)]),
+    )
+
+
+def if_block(condition, ref, then_actions, else_actions=None):
+    """condition: 100 = has any value, 101 = does not have any value. Returns (actions, end_action)."""
+    group = uid()
+    acts = [action("conditional", GroupingIdentifier=group, WFControlFlowMode=0, WFCondition=condition,
+                   WFInput={"Type": "Variable", "Variable": var(ref)})]
+    acts += then_actions
+    if else_actions is not None:
+        acts.append(action("conditional", GroupingIdentifier=group, WFControlFlowMode=1))
+        acts += else_actions
+    end = action("conditional", GroupingIdentifier=group, WFControlFlowMode=2)
+    acts.append(end)
+    return acts, end
+
+
+def shortcut(actions, token_index, input_types, types, glyph, color):
+    return {
+        "WFWorkflowClientVersion": "2607.0.5",
+        "WFWorkflowMinimumClientVersion": 900,
+        "WFWorkflowMinimumClientVersionString": "900",
+        "WFWorkflowIcon": {"WFWorkflowIconStartColor": color, "WFWorkflowIconGlyphNumber": glyph},
+        "WFWorkflowImportQuestions": [{
+            "ActionIndex": token_index,
+            "Category": "Parameter",
+            "ParameterKey": "WFTextActionText",
+            "DefaultValue": "",
+            "Text": "Paste your Jarvis key. In Jarvis go to Settings and tap “Authorization value” to copy it. "
+                    "It starts with “Bearer”.",
+        }],
+        "WFWorkflowInputContentItemClasses": input_types,
+        "WFWorkflowOutputContentItemClasses": [],
+        "WFWorkflowHasShortcutInputVariables": bool(input_types),
+        "WFWorkflowTypes": types,
+        "WFWorkflowActions": actions,
+    }
+
+
+def error_check(post):
+    """GitHub answers a good request with nothing, and a bad one with {"message": ...}."""
+    return action("getvalueforkey", WFDictionaryKey="message", WFInput=var(out(post, "Contents of URL")))
+
+
+def save_to_jarvis(base):
+    token = text_action("Bearer ")
+    shared = text_action(SHORTCUT_INPUT)
+    found = action("text.match", WFMatchTextPattern=LINK_PATTERN, text=text(out(shared, "Text")))
+    clip = text_action(CLIPBOARD)
+    clip_found = action("text.match", WFMatchTextPattern=LINK_PATTERN, text=text(out(clip, "Text")))
+    keep = action("getvariable", WFVariable=var(out(found, "Matches")))
+    pick_acts, pick_end = if_block(101, out(found, "Matches"), [clip, clip_found], [keep])
+    link = action("getitemfromlist", WFItemSpecifier="First Item", WFInput=var(out(pick_end, "If Result")))
+    nothing_acts, _ = if_block(101, out(link, "Item from List"), [
+        action("alert", WFAlertActionTitle="No link found",
+               WFAlertActionMessage=text("Jarvis couldn't find a link in what was shared. It got:\n\n",
+                                         out(shared, "Text"),
+                                         "\n\nTry Copy link in Instagram, then run Save to Jarvis again."),
+               WFAlertActionCancelButtonShown=False),
+        action("exit"),
+    ])
+    post = post_dispatch(f"{base}/actions/workflows/save-recipe.yml/dispatches", token,
+                         [("url", (out(link, "Item from List"),))])
+    err = error_check(post)
+    report, _ = if_block(100, out(err, "Dictionary Value"), [
+        action("alert", WFAlertActionTitle="Jarvis couldn't save it",
+               WFAlertActionMessage=text("GitHub said: ", out(err, "Dictionary Value")),
+               WFAlertActionCancelButtonShown=False),
+    ], [
+        action("notification", WFNotificationActionTitle="Saving to Jarvis",
+               WFNotificationActionBody=text("Reading the recipe from ", out(link, "Item from List"),
+                                             ". It'll be in Jarvis in a few minutes.")),
+    ])
+    actions = [token, shared, found] + pick_acts + [link] + nothing_acts + [post, err] + report
+    return shortcut(actions, 0, ALL_INPUT_TYPES, ["ActionExtension"], 59511, 4282601983)
+
+
+def add_to_jarvis(base):
+    token = text_action("Bearer ")
+    ask = action("ask", WFAskActionPrompt="What would you like to add?", WFInputType="Text")
+    said = out(ask, "Provided Input")
+    post = post_dispatch(f"{base}/actions/workflows/add-items.yml/dispatches", token, [("items", (said,))])
+    err = error_check(post)
+    report, _ = if_block(100, out(err, "Dictionary Value"), [
+        action("showresult", Text=text("Sorry, Jarvis couldn't add that. GitHub said: ", out(err, "Dictionary Value"))),
+    ], [
+        action("showresult", Text=text("Added ", said, " to your list.")),
+    ])
+    return shortcut([token, ask, post, err] + report, 0, [], [], 59446, 4251333119)
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    owner = sys.argv[1]
+    repo = sys.argv[2] if len(sys.argv) > 2 else "jarvis-data"
+    base = f"https://api.github.com/repos/{owner}/{repo}"
+    here = os.path.dirname(os.path.abspath(__file__))
+    for name, build in (("Save to Jarvis", save_to_jarvis), ("Add to Jarvis", add_to_jarvis)):
+        with open(os.path.join(here, name + ".plist"), "wb") as f:
+            plistlib.dump(build(base), f, fmt=plistlib.FMT_XML)
+        print("wrote", name + ".plist")
+
+
+if __name__ == "__main__":
+    main()
