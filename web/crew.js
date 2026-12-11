@@ -1,6 +1,6 @@
 // The Jarvis crew (little fruit and veg friends) and the island they live on.
 // Everything is drawn as inline SVG, so it works offline with no image files.
-// The shared gradients live once in index.html (<svg id="crew-defs">).
+// The shared gradients (DEFS below) are added to the page once, by app.js.
 
 const INK = '#3b1830';
 
@@ -124,13 +124,13 @@ function fireflies(n) {
   const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
   for (let i = 0; i < n; i++) {
     const x = (60 + rnd() * 480).toFixed(0), y = (20 + rnd() * 260).toFixed(0), s = 1.5 + rnd() * 2.5;
-    out += `<g class="ff"><circle cx="${x}" cy="${y}" r="${(s * 3).toFixed(1)}" fill="#fff6b8" opacity=".35" filter="url(#crew-blur)"/><circle cx="${x}" cy="${y}" r="${(s * 0.7).toFixed(1)}" fill="#fffbe0"/></g>`;
+    out += `<g class="ff"><circle cx="${x}" cy="${y}" r="${(s * 3).toFixed(1)}" fill="url(#crew-halo)"/><circle cx="${x}" cy="${y}" r="${(s * 0.7).toFixed(1)}" fill="#fffbe0"/></g>`;
   }
   return out;
 }
 
 // growth: 0 (bare) to 1 (full bloom). friends: up to six crew kinds standing on it.
-// cheer: which of those friends is celebrating.
+// cheer: which of those friends is celebrating. label must already be HTML-escaped.
 export function island({ growth = 0, friends = ['pip'], cheer = null, label = '' } = {}) {
   const n = Math.round(Math.max(0, Math.min(1, growth)) * GROWTH.length);
   const parts = GROWTH.slice(0, n).map(([u, v, draw]) => ({ d: u + v, s: draw() }));
@@ -171,5 +171,5 @@ export const DEFS = `<defs>
 <radialGradient id="crew-water" cx=".4" cy=".35"><stop offset="0" stop-color="#e9fffb"/><stop offset=".45" stop-color="#8ff0e0"/><stop offset="1" stop-color="#3cbcb4"/></radialGradient>
 <radialGradient id="crew-glow"><stop offset="0" stop-color="#fffbe0" stop-opacity=".95"/><stop offset=".5" stop-color="#ffe7a8" stop-opacity=".35"/><stop offset="1" stop-color="#ffe7a8" stop-opacity="0"/></radialGradient>
 <radialGradient id="crew-sheen" cx=".35" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<filter id="crew-blur"><feGaussianBlur stdDeviation="2.5"/></filter>
+<radialGradient id="crew-halo"><stop offset="0" stop-color="#fff6b8" stop-opacity=".6"/><stop offset="1" stop-color="#fff6b8" stop-opacity="0"/></radialGradient>
 </defs>`;

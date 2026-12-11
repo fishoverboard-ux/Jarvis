@@ -91,7 +91,7 @@ svg.friend.big { width: 110px; height: 121px; margin: 0 auto 6px; }
   .island .ff:nth-child(3n) { animation-delay: -2.1s; }
 }
 @media (prefers-reduced-motion: reduce) { #cheer.show { animation: fade 1.6s forwards; } }
-@keyframes ff { 50% { opacity: .25; transform: translateY(-5px); } }
+@keyframes ff { 50% { opacity: .25; } }
 @keyframes fade { 0%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 
 /* Lists */
@@ -203,6 +203,12 @@ svg.friend.title-friend { width: 46px; height: 51px; }
   border-radius: 28px 28px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto;
 }
 .panel h2 { color: var(--text); font-size: 23px; margin: 0 0 12px; }
+
+/* At night, white on light pink is hard to read, so filled pink things go deeper. */
+@media (prefers-color-scheme: dark) {
+  .chip.on, .heart.on, .heartbtn.on, .badge, .tabbar a.active svg { background: #c93d82; }
+  .chip.on, .heartbtn.on, .tabbar a.active svg { box-shadow: 0 3px 0 #8e2459; }
+}
 
 @media print {
   body { background: #fff; color: #000; padding: 0; font-size: 12pt; }

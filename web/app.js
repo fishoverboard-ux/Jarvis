@@ -5,7 +5,8 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const main = $('#main');
 const sheetRoot = $('#sheet');
-$('#crew-defs').innerHTML = crew.DEFS;
+// Made here (not in index.html) so a newer app.js never depends on an older cached page.
+document.body.insertAdjacentHTML('beforeend', `<div id="cheer" aria-hidden="true"></div><svg id="crew-defs" width="0" height="0" aria-hidden="true" focusable="false">${crew.DEFS}</svg>`);
 
 // ---------------------------------------------------------------- helpers
 
@@ -119,13 +120,20 @@ function renderWelcome() {
 
 let cheering = null;
 
+function islandFor(items) {
+  const got = items.filter((i) => i.done).length;
+  const friends = ['pip', ...new Set(items.map((i) => crew.exactFriend(i.name)).filter((k) => k && k !== 'pip'))].slice(0, 6);
+  if (cheering && !friends.includes(cheering)) friends[Math.min(friends.length, 5)] = cheering;
+  const caption = !items.length ? 'Add something and watch the island grow'
+    : got === items.length ? 'All done! The island is in full bloom'
+    : `${got} of ${items.length} ticked off`;
+  return `${crew.island({ growth: items.length ? got / items.length : 0, friends, cheer: cheering, label: esc(caption) })}<p class="caption">${esc(caption)}</p>`;
+}
+
 function renderShopping() {
   const items = store.state('shopping').items;
   const toBuy = items.filter((i) => !i.done);
   const got = items.filter((i) => i.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
-  const friends = ['pip', ...new Set(items.map((i) => crew.exactFriend(i.name)).filter((k) => k && k !== 'pip'))].slice(0, 6);
-  if (cheering && !friends.includes(cheering)) friends[Math.min(friends.length, 5)] = cheering;
-  const growth = items.length ? got.length / items.length : 0;
   const row = (i) => {
     const kind = crew.exactFriend(i.name);
     return `<li class="item ${i.done ? 'done' : ''}" data-action="toggle" data-id="${i.id}">
@@ -133,11 +141,8 @@ function renderShopping() {
       ${kind ? crew.friend(kind, i.done ? 'cheer' : 'happy', 'friend mini') : ''}
       <button class="icon del" data-action="delete-item" data-id="${i.id}" aria-label="Remove">✕</button></li>`;
   };
-  const caption = !items.length ? 'Add something and watch the island grow'
-    : !toBuy.length ? 'All done! The island is in full bloom'
-    : `${got.length} of ${items.length} ticked off`;
   main.innerHTML = `${header('Shopping', `<button class="icon" data-action="share-list" aria-label="Share">⇪</button>`)}
-    <div class="world">${crew.island({ growth, friends, cheer: cheering, label: caption })}<p class="caption">${esc(caption)}</p></div>
+    <div class="world">${islandFor(items)}</div>
     <form class="add" data-action="add-item"><input name="item" placeholder="Add an item…" autocomplete="off" enterkeyhint="done"><button class="primary">Add</button></form>
     <div class="buttons">
       <button data-action="copy-list" ${toBuy.length ? '' : 'disabled'}>Copy list for Claude</button>
@@ -172,6 +177,7 @@ function recipeCard(r) {
 }
 
 function renderRecipes() {
+  const chipsScroll = $('.chips')?.scrollLeft || 0;
   const recipes = store.state('recipes').recipes;
   const groups = allGroups();
   if (recipeGroup && !groups.includes(recipeGroup)) recipeGroup = '';
@@ -185,6 +191,8 @@ function renderRecipes() {
     ${recipes.length ? '' : `<div class="empty">${crew.friend('pip', 'sleep', 'friend big')}<p>No recipes yet. Tap + Add and paste a link, or tap Share → Save to Jarvis in Instagram, YouTube or Safari.</p></div>`}
     ${recipes.length && !shown.length ? `<p class="empty">${recipeGroup && !q ? `Nothing in ${esc(recipeGroup === FAVOURITES ? 'your favourites' : recipeGroup)} yet. Open a recipe and tap ${recipeGroup === FAVOURITES ? 'the heart' : 'Groups'} to add it.` : 'No recipes match that.'}</p>` : ''}
     <ul class="recipes">${shown.map(recipeCard).join('')}</ul>`;
+  const chips = $('.chips');
+  if (chips) { chips.scrollLeft = chipsScroll; chips.querySelector('.chip.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
   loadImages();
 }
 
@@ -444,7 +452,8 @@ const actions = {
       const kind = crew.friendFor(item.name);
       cheering = kind;
       clearTimeout(actions.toggle.timer);
-      actions.toggle.timer = setTimeout(() => { cheering = null; if (route().page === 'shopping' && !sheetRoot.classList.contains('open')) renderShopping(); }, 1800);
+      // Only the island is redrawn, so typing in the add box isn't interrupted.
+      actions.toggle.timer = setTimeout(() => { cheering = null; const w = $('.world'); if (w && route().page === 'shopping') w.innerHTML = islandFor(store.state('shopping').items); }, 1800);
       cheer(kind);
     }
     store.change({ type: 'toggleItem', id: item.id, done: !item.done });
