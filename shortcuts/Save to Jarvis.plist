@@ -10,9 +10,38 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>4ECD8412-84B1-4D3B-B879-05222F14CCBC</string>
+				<string>29144353-8830-4567-900A-0F2AC2148608</string>
 				<key>WFTextActionText</key>
-				<string>Bearer </string>
+				<dict>
+					<key>Value</key>
+					<dict>
+						<key>attachmentsByRange</key>
+						<dict/>
+						<key>string</key>
+						<string>Bearer </string>
+					</dict>
+					<key>WFSerializationType</key>
+					<string>WFTextTokenString</string>
+				</dict>
+			</dict>
+		</dict>
+		<dict>
+			<key>WFWorkflowActionIdentifier</key>
+			<string>is.workflow.actions.detect.link</string>
+			<key>WFWorkflowActionParameters</key>
+			<dict>
+				<key>UUID</key>
+				<string>4621EA9A-CF52-4AE6-9F44-516809C2B6F3</string>
+				<key>WFInput</key>
+				<dict>
+					<key>Value</key>
+					<dict>
+						<key>Type</key>
+						<string>ExtensionInput</string>
+					</dict>
+					<key>WFSerializationType</key>
+					<string>WFTextTokenAttachment</string>
+				</dict>
 			</dict>
 		</dict>
 		<dict>
@@ -21,7 +50,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>660FED3D-2CCE-44BC-A456-EFF22248A5FB</string>
+				<string>BB2654DD-C972-4F63-889D-A3D79A0A7607</string>
 				<key>WFTextActionText</key>
 				<dict>
 					<key>Value</key>
@@ -30,12 +59,22 @@
 						<dict>
 							<key>{0, 1}</key>
 							<dict>
+								<key>OutputName</key>
+								<string>URLs</string>
+								<key>OutputUUID</key>
+								<string>4621EA9A-CF52-4AE6-9F44-516809C2B6F3</string>
+								<key>Type</key>
+								<string>ActionOutput</string>
+							</dict>
+							<key>{2, 1}</key>
+							<dict>
 								<key>Type</key>
 								<string>ExtensionInput</string>
 							</dict>
 						</dict>
 						<key>string</key>
-						<string>￼</string>
+						<string>￼
+￼</string>
 					</dict>
 					<key>WFSerializationType</key>
 					<string>WFTextTokenString</string>
@@ -48,9 +87,9 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>F97F8FC9-EE30-4172-9948-88A1454000BF</string>
+				<string>CB2216E4-4790-43BC-828F-ADE799D4EE42</string>
 				<key>WFMatchTextPattern</key>
-				<string>https?://[^\s"'&lt;&gt;\\]+</string>
+				<string>https?://[^\s"'&lt;&gt;\\]*[^\s"'&lt;&gt;\\.,;:!?)\]]</string>
 				<key>text</key>
 				<dict>
 					<key>Value</key>
@@ -62,7 +101,7 @@
 								<key>OutputName</key>
 								<string>Text</string>
 								<key>OutputUUID</key>
-								<string>660FED3D-2CCE-44BC-A456-EFF22248A5FB</string>
+								<string>BB2654DD-C972-4F63-889D-A3D79A0A7607</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>
@@ -81,9 +120,9 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>61BB9857-5086-4207-95C0-A76C64ED10E1</string>
+				<string>A1C32930-E771-4E1C-BE1C-A708BB8BBFE7</string>
 				<key>UUID</key>
-				<string>D0ED74CE-91C8-4F43-A65C-DF4051BEC414</string>
+				<string>91261CA5-A240-425C-AE27-9C9D3367B394</string>
 				<key>WFCondition</key>
 				<integer>101</integer>
 				<key>WFControlFlowMode</key>
@@ -99,7 +138,7 @@
 							<key>OutputName</key>
 							<string>Matches</string>
 							<key>OutputUUID</key>
-							<string>F97F8FC9-EE30-4172-9948-88A1454000BF</string>
+							<string>CB2216E4-4790-43BC-828F-ADE799D4EE42</string>
 							<key>Type</key>
 							<string>ActionOutput</string>
 						</dict>
@@ -115,7 +154,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>B8D16553-0987-420E-89A1-0D0DACE4C47F</string>
+				<string>89AC0ADC-69F2-40C6-A2D3-79357DF56C25</string>
 				<key>WFTextActionText</key>
 				<dict>
 					<key>Value</key>
@@ -142,9 +181,9 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>1C705A2F-867C-455E-857F-550259F589BB</string>
+				<string>40587B03-F654-4903-A3E3-ECCF35B4C791</string>
 				<key>WFMatchTextPattern</key>
-				<string>https?://[^\s"'&lt;&gt;\\]+</string>
+				<string>https?://[^\s"'&lt;&gt;\\]*[^\s"'&lt;&gt;\\.,;:!?)\]]</string>
 				<key>text</key>
 				<dict>
 					<key>Value</key>
@@ -156,7 +195,7 @@
 								<key>OutputName</key>
 								<string>Text</string>
 								<key>OutputUUID</key>
-								<string>B8D16553-0987-420E-89A1-0D0DACE4C47F</string>
+								<string>89AC0ADC-69F2-40C6-A2D3-79357DF56C25</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>
@@ -175,9 +214,9 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>61BB9857-5086-4207-95C0-A76C64ED10E1</string>
+				<string>A1C32930-E771-4E1C-BE1C-A708BB8BBFE7</string>
 				<key>UUID</key>
-				<string>D88CC9C0-CE67-4557-8079-546E96E815F7</string>
+				<string>EFF1F77C-8F0D-4945-BAE0-401339DC3AF9</string>
 				<key>WFControlFlowMode</key>
 				<integer>1</integer>
 			</dict>
@@ -188,7 +227,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>F4D7D961-F79B-48E9-9405-B7F656819B6B</string>
+				<string>1AD92B0D-6229-4AF3-9F1D-AE981CD273DD</string>
 				<key>WFVariable</key>
 				<dict>
 					<key>Value</key>
@@ -196,7 +235,7 @@
 						<key>OutputName</key>
 						<string>Matches</string>
 						<key>OutputUUID</key>
-						<string>F97F8FC9-EE30-4172-9948-88A1454000BF</string>
+						<string>CB2216E4-4790-43BC-828F-ADE799D4EE42</string>
 						<key>Type</key>
 						<string>ActionOutput</string>
 					</dict>
@@ -211,9 +250,9 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>61BB9857-5086-4207-95C0-A76C64ED10E1</string>
+				<string>A1C32930-E771-4E1C-BE1C-A708BB8BBFE7</string>
 				<key>UUID</key>
-				<string>99DAAB87-A093-4B52-BC35-9E13B11CC687</string>
+				<string>3AC3380A-EE61-4146-B86B-190C5250DD82</string>
 				<key>WFControlFlowMode</key>
 				<integer>2</integer>
 			</dict>
@@ -224,7 +263,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>3AB794FA-C977-4B9F-84BE-9B9DB8C71636</string>
+				<string>BB978E1F-3C9D-4F4B-9296-A6DAC5028ABE</string>
 				<key>WFInput</key>
 				<dict>
 					<key>Value</key>
@@ -232,7 +271,7 @@
 						<key>OutputName</key>
 						<string>If Result</string>
 						<key>OutputUUID</key>
-						<string>99DAAB87-A093-4B52-BC35-9E13B11CC687</string>
+						<string>3AC3380A-EE61-4146-B86B-190C5250DD82</string>
 						<key>Type</key>
 						<string>ActionOutput</string>
 					</dict>
@@ -249,9 +288,9 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>0FDEBC49-129A-4C7F-9923-27D6813A8C6C</string>
+				<string>1685E5EB-D2FD-40F8-A021-332DDDB51B14</string>
 				<key>UUID</key>
-				<string>18CF9A07-9687-4740-AFDE-93DD703D0280</string>
+				<string>1B191E29-483F-456C-90C4-BFE1907105FF</string>
 				<key>WFCondition</key>
 				<integer>101</integer>
 				<key>WFControlFlowMode</key>
@@ -267,7 +306,7 @@
 							<key>OutputName</key>
 							<string>Item from List</string>
 							<key>OutputUUID</key>
-							<string>3AB794FA-C977-4B9F-84BE-9B9DB8C71636</string>
+							<string>BB978E1F-3C9D-4F4B-9296-A6DAC5028ABE</string>
 							<key>Type</key>
 							<string>ActionOutput</string>
 						</dict>
@@ -283,7 +322,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>BB8509FD-67F0-4DC1-98A3-7AC5BBBF456C</string>
+				<string>17DF8265-6E88-4CC2-A6A3-B8836244EE04</string>
 				<key>WFAlertActionCancelButtonShown</key>
 				<false/>
 				<key>WFAlertActionMessage</key>
@@ -297,7 +336,7 @@
 								<key>OutputName</key>
 								<string>Text</string>
 								<key>OutputUUID</key>
-								<string>660FED3D-2CCE-44BC-A456-EFF22248A5FB</string>
+								<string>BB2654DD-C972-4F63-889D-A3D79A0A7607</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>
@@ -322,7 +361,7 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>F72B6B01-71FB-49AF-9D7F-C2EC62601005</string>
+				<string>64FC8D2D-CEB7-4027-B429-F6A42631837D</string>
 			</dict>
 		</dict>
 		<dict>
@@ -331,9 +370,9 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>0FDEBC49-129A-4C7F-9923-27D6813A8C6C</string>
+				<string>1685E5EB-D2FD-40F8-A021-332DDDB51B14</string>
 				<key>UUID</key>
-				<string>DD5FB615-FD2F-4546-9C7B-D65C6D3A1EA3</string>
+				<string>148F1301-7005-4A21-853D-BE9A8812F669</string>
 				<key>WFControlFlowMode</key>
 				<integer>2</integer>
 			</dict>
@@ -343,10 +382,12 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 			<string>is.workflow.actions.downloadurl</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
+				<key>Advanced</key>
+				<true/>
 				<key>ShowHeaders</key>
 				<true/>
 				<key>UUID</key>
-				<string>D630BBC6-1F50-489F-B8D5-A1E039672088</string>
+				<string>756E6A7B-4DCC-4A31-AEAB-3858CE6546B8</string>
 				<key>WFHTTPBodyType</key>
 				<string>JSON</string>
 				<key>WFHTTPHeaders</key>
@@ -359,7 +400,17 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 								<key>WFItemType</key>
 								<integer>0</integer>
 								<key>WFKey</key>
-								<string>Authorization</string>
+								<dict>
+									<key>Value</key>
+									<dict>
+										<key>attachmentsByRange</key>
+										<dict/>
+										<key>string</key>
+										<string>Authorization</string>
+									</dict>
+									<key>WFSerializationType</key>
+									<string>WFTextTokenString</string>
+								</dict>
 								<key>WFValue</key>
 								<dict>
 									<key>Value</key>
@@ -371,7 +422,7 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 												<key>OutputName</key>
 												<string>Text</string>
 												<key>OutputUUID</key>
-												<string>4ECD8412-84B1-4D3B-B879-05222F14CCBC</string>
+												<string>29144353-8830-4567-900A-0F2AC2148608</string>
 												<key>Type</key>
 												<string>ActionOutput</string>
 											</dict>
@@ -387,17 +438,57 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 								<key>WFItemType</key>
 								<integer>0</integer>
 								<key>WFKey</key>
-								<string>Accept</string>
+								<dict>
+									<key>Value</key>
+									<dict>
+										<key>attachmentsByRange</key>
+										<dict/>
+										<key>string</key>
+										<string>Accept</string>
+									</dict>
+									<key>WFSerializationType</key>
+									<string>WFTextTokenString</string>
+								</dict>
 								<key>WFValue</key>
-								<string>application/vnd.github+json</string>
+								<dict>
+									<key>Value</key>
+									<dict>
+										<key>attachmentsByRange</key>
+										<dict/>
+										<key>string</key>
+										<string>application/vnd.github+json</string>
+									</dict>
+									<key>WFSerializationType</key>
+									<string>WFTextTokenString</string>
+								</dict>
 							</dict>
 							<dict>
 								<key>WFItemType</key>
 								<integer>0</integer>
 								<key>WFKey</key>
-								<string>X-GitHub-Api-Version</string>
+								<dict>
+									<key>Value</key>
+									<dict>
+										<key>attachmentsByRange</key>
+										<dict/>
+										<key>string</key>
+										<string>X-GitHub-Api-Version</string>
+									</dict>
+									<key>WFSerializationType</key>
+									<string>WFTextTokenString</string>
+								</dict>
 								<key>WFValue</key>
-								<string>2022-11-28</string>
+								<dict>
+									<key>Value</key>
+									<dict>
+										<key>attachmentsByRange</key>
+										<dict/>
+										<key>string</key>
+										<string>2022-11-28</string>
+									</dict>
+									<key>WFSerializationType</key>
+									<string>WFTextTokenString</string>
+								</dict>
 							</dict>
 						</array>
 					</dict>
@@ -416,15 +507,45 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 								<key>WFItemType</key>
 								<integer>0</integer>
 								<key>WFKey</key>
-								<string>ref</string>
+								<dict>
+									<key>Value</key>
+									<dict>
+										<key>attachmentsByRange</key>
+										<dict/>
+										<key>string</key>
+										<string>ref</string>
+									</dict>
+									<key>WFSerializationType</key>
+									<string>WFTextTokenString</string>
+								</dict>
 								<key>WFValue</key>
-								<string>main</string>
+								<dict>
+									<key>Value</key>
+									<dict>
+										<key>attachmentsByRange</key>
+										<dict/>
+										<key>string</key>
+										<string>main</string>
+									</dict>
+									<key>WFSerializationType</key>
+									<string>WFTextTokenString</string>
+								</dict>
 							</dict>
 							<dict>
 								<key>WFItemType</key>
 								<integer>1</integer>
 								<key>WFKey</key>
-								<string>inputs</string>
+								<dict>
+									<key>Value</key>
+									<dict>
+										<key>attachmentsByRange</key>
+										<dict/>
+										<key>string</key>
+										<string>inputs</string>
+									</dict>
+									<key>WFSerializationType</key>
+									<string>WFTextTokenString</string>
+								</dict>
 								<key>WFValue</key>
 								<dict>
 									<key>Value</key>
@@ -437,7 +558,17 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 													<key>WFItemType</key>
 													<integer>0</integer>
 													<key>WFKey</key>
-													<string>url</string>
+													<dict>
+														<key>Value</key>
+														<dict>
+															<key>attachmentsByRange</key>
+															<dict/>
+															<key>string</key>
+															<string>url</string>
+														</dict>
+														<key>WFSerializationType</key>
+														<string>WFTextTokenString</string>
+													</dict>
 													<key>WFValue</key>
 													<dict>
 														<key>Value</key>
@@ -449,7 +580,7 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 																	<key>OutputName</key>
 																	<string>Item from List</string>
 																	<key>OutputUUID</key>
-																	<string>3AB794FA-C977-4B9F-84BE-9B9DB8C71636</string>
+																	<string>BB978E1F-3C9D-4F4B-9296-A6DAC5028ABE</string>
 																	<key>Type</key>
 																	<string>ActionOutput</string>
 																</dict>
@@ -485,7 +616,7 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>BD0C9A65-B2F0-413F-B1D0-84D49BE7F968</string>
+				<string>A257BADB-F933-462C-B5A4-433AFFBF922E</string>
 				<key>WFDictionaryKey</key>
 				<string>message</string>
 				<key>WFInput</key>
@@ -495,7 +626,7 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 						<key>OutputName</key>
 						<string>Contents of URL</string>
 						<key>OutputUUID</key>
-						<string>D630BBC6-1F50-489F-B8D5-A1E039672088</string>
+						<string>756E6A7B-4DCC-4A31-AEAB-3858CE6546B8</string>
 						<key>Type</key>
 						<string>ActionOutput</string>
 					</dict>
@@ -510,9 +641,9 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>453A80B5-6F4B-4EBE-9A94-E63A068623F8</string>
+				<string>0A21FD0F-1401-4215-944A-BABC2508FAC4</string>
 				<key>UUID</key>
-				<string>6DA971B0-3441-4412-B977-A974305337A3</string>
+				<string>DDAA88A6-CF67-4EC3-AFDD-CCBD91CEFAA2</string>
 				<key>WFCondition</key>
 				<integer>100</integer>
 				<key>WFControlFlowMode</key>
@@ -528,7 +659,7 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 							<key>OutputName</key>
 							<string>Dictionary Value</string>
 							<key>OutputUUID</key>
-							<string>BD0C9A65-B2F0-413F-B1D0-84D49BE7F968</string>
+							<string>A257BADB-F933-462C-B5A4-433AFFBF922E</string>
 							<key>Type</key>
 							<string>ActionOutput</string>
 						</dict>
@@ -544,7 +675,7 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>D6D6C0CB-6A36-4A80-B845-CCDBCB955EBA</string>
+				<string>7C712A48-47A9-4B0C-85DE-B7291AA9B547</string>
 				<key>WFAlertActionCancelButtonShown</key>
 				<false/>
 				<key>WFAlertActionMessage</key>
@@ -558,7 +689,7 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 								<key>OutputName</key>
 								<string>Dictionary Value</string>
 								<key>OutputUUID</key>
-								<string>BD0C9A65-B2F0-413F-B1D0-84D49BE7F968</string>
+								<string>A257BADB-F933-462C-B5A4-433AFFBF922E</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>
@@ -579,9 +710,9 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>453A80B5-6F4B-4EBE-9A94-E63A068623F8</string>
+				<string>0A21FD0F-1401-4215-944A-BABC2508FAC4</string>
 				<key>UUID</key>
-				<string>366A3965-BA44-43B9-95CE-29574756B6B4</string>
+				<string>EF24AA6B-7F57-45ED-A92A-9A8E087EF1EA</string>
 				<key>WFControlFlowMode</key>
 				<integer>1</integer>
 			</dict>
@@ -592,7 +723,7 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>15798ECC-C880-4FED-BA66-3974CF8D4CBD</string>
+				<string>1A05689C-B677-4872-8EE1-2FD199A83A2E</string>
 				<key>WFNotificationActionBody</key>
 				<dict>
 					<key>Value</key>
@@ -604,7 +735,7 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 								<key>OutputName</key>
 								<string>Item from List</string>
 								<key>OutputUUID</key>
-								<string>3AB794FA-C977-4B9F-84BE-9B9DB8C71636</string>
+								<string>BB978E1F-3C9D-4F4B-9296-A6DAC5028ABE</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>
@@ -625,9 +756,9 @@ Try Copy link in Instagram, then run Save to Jarvis again.</string>
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>453A80B5-6F4B-4EBE-9A94-E63A068623F8</string>
+				<string>0A21FD0F-1401-4215-944A-BABC2508FAC4</string>
 				<key>UUID</key>
-				<string>932FA893-D6D1-4B52-BE5E-2B131789669E</string>
+				<string>0D12425E-363E-4217-9CED-D1F1349FE8BB</string>
 				<key>WFControlFlowMode</key>
 				<integer>2</integer>
 			</dict>

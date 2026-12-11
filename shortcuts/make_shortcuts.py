@@ -24,7 +24,7 @@ ALL_INPUT_TYPES = [
     "WFAVAssetContentItem", "WFPDFContentItem", "WFPhoneNumberContentItem", "WFRichTextContentItem",
     "WFSafariWebPageContentItem", "WFStringContentItem", "WFURLContentItem",
 ]
-LINK_PATTERN = r"""https?://[^\s"'<>\\]+"""
+LINK_PATTERN = r"""https?://[^\s"'<>\\]*[^\s"'<>\\.,;:!?)\]]"""
 
 
 def uid():
@@ -49,8 +49,6 @@ def text(*parts):
         else:
             attachments["{%d, 1}" % utf16_len(s)] = p
             s += OBJ
-    if not attachments:
-        return s
     return {"Value": {"string": s, "attachmentsByRange": attachments}, "WFSerializationType": "WFTextTokenString"}
 
 
@@ -92,6 +90,7 @@ def post_dispatch(url, token_action, inputs):
     return action(
         "downloadurl",
         WFURL=url,
+        Advanced=True,
         WFHTTPMethod="POST",
         ShowHeaders=True,
         WFHTTPHeaders=dictionary([
@@ -147,7 +146,8 @@ def error_check(post):
 
 def save_to_jarvis(base):
     token = text_action("Bearer ")
-    shared = text_action(SHORTCUT_INPUT)
+    urls = action("detect.link", WFInput=var(SHORTCUT_INPUT))  # Safari pages give their address here
+    shared = text_action(out(urls, "URLs"), "\n", SHORTCUT_INPUT)
     found = action("text.match", WFMatchTextPattern=LINK_PATTERN, text=text(out(shared, "Text")))
     clip = text_action(CLIPBOARD)
     clip_found = action("text.match", WFMatchTextPattern=LINK_PATTERN, text=text(out(clip, "Text")))
@@ -174,7 +174,7 @@ def save_to_jarvis(base):
                WFNotificationActionBody=text("Reading the recipe from ", out(link, "Item from List"),
                                              ". It'll be in Jarvis in a few minutes.")),
     ])
-    actions = [token, shared, found] + pick_acts + [link] + nothing_acts + [post, err] + report
+    actions = [token, urls, shared, found] + pick_acts + [link] + nothing_acts + [post, err] + report
     return shortcut(actions, 0, ALL_INPUT_TYPES, ["ActionExtension"], 59511, 4282601983)
 
 
