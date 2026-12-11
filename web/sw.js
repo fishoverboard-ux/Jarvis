@@ -1,6 +1,6 @@
 // Keeps the app itself available offline. Your data always comes from GitHub.
-const CACHE = 'jarvis-v1';
-const SHELL = ['./', './index.html', './style.css', './app.js', './store.js', './manifest.webmanifest', './icons/apple-touch-icon.png'];
+const CACHE = 'jarvis-v2';
+const SHELL = ['./', './index.html', './style.css', './app.js', './store.js', './crew.js', './manifest.webmanifest', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
