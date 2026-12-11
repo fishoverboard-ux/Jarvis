@@ -42,16 +42,16 @@ const API_TIMEOUT_MS = 20000;
 async function api(path, options = {}) {
   const s = getSettings();
   // Give up on a request that hangs (it can happen when iOS pauses the app),
-  // so saving and importing never wait for ever.
+  // so saving and importing never wait for ever. The timer is left running
+  // so it also covers reading the reply; aborting a finished request does nothing.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
     return await fetchRepo(s, path, options, controller.signal);
   } catch (err) {
+    clearTimeout(timer);
     if (err.name === 'AbortError') throw new Error('GitHub took too long to answer. Please try again.');
     throw err;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -148,9 +148,12 @@ export async function imageURL(path) {
   if (/^https?:/.test(path)) return path;
   if (!imageCache.has(path)) {
     imageCache.set(path, (async () => {
-      const res = await api(`contents/${path}`, { headers: { Accept: 'application/vnd.github.raw' } });
-      if (!res.ok) return null;
-      return URL.createObjectURL(await res.blob());
+      try {
+        const res = await api(`contents/${path}`, { headers: { Accept: 'application/vnd.github.raw' } });
+        if (res.ok) return URL.createObjectURL(await res.blob());
+      } catch { /* offline or too slow */ }
+      imageCache.delete(path); // try again next time the picture is shown
+      return null;
     })());
   }
   return imageCache.get(path);

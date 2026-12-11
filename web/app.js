@@ -493,11 +493,17 @@ store.onChange(() => {
 });
 window.addEventListener('hashchange', () => { closeSheet(false); render(); window.scrollTo(0, 0); });
 
-// Keep checking while Jarvis is reading a recipe, and redraw when one gets stuck.
-let stuckIds = '';
+// Keep checking while Jarvis is reading a recipe, and redraw the recipe
+// pages when one gets stuck (but never while the user is typing).
+const stuckNow = () => store.state('recipes').recipes.filter(isStuck).map((r) => r.id).join(',');
+let stuckIds = stuckNow();
 setInterval(() => {
-  const nowStuck = store.state('recipes').recipes.filter(isStuck).map((r) => r.id).join(',');
-  if (nowStuck !== stuckIds) { stuckIds = nowStuck; if (!sheetRoot.classList.contains('open')) render(); }
+  const nowStuck = stuckNow();
+  const typing = main.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (nowStuck !== stuckIds && !typing && !sheetRoot.classList.contains('open')) {
+    stuckIds = nowStuck;
+    if (['recipes', 'recipe'].includes(route().page)) render();
+  }
   if (!document.hidden && store.state('recipes').recipes.some((r) => r.status === 'working' && !isStuck(r))) store.sync();
 }, 15000);
 
