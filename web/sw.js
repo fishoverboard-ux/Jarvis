@@ -1,9 +1,16 @@
 // Keeps the app itself available offline. Your data always comes from GitHub.
-const CACHE = 'jarvis-v2';
-const SHELL = ['./', './index.html', './style.css', './app.js', './store.js', './crew.js', './manifest.webmanifest', './icons/apple-touch-icon.png'];
+// Bump CACHE whenever the app's files change, and keep VERSION in step with
+// the ?v= on style.css and app.js in index.html.
+const CACHE = 'jarvis-v3';
+const VERSION = '3';
+const SHELL = ['./', './index.html', `./style.css?v=${VERSION}`, `./app.js?v=${VERSION}`, './store.js', './crew.js', './manifest.webmanifest', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's own short-term cache, so a new
+  // version never gets stored alongside old copies of the other files.
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(SHELL.map((url) => new Request(url, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -11,12 +18,21 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin || e.request.method !== 'GET') return;
-  // Network first, so updates arrive straight away; cache when offline.
+  const navigate = e.request.mode === 'navigate';
+  // Network first, checking with the server every time (no-cache), so updates
+  // arrive straight away and every file matches; use the saved copy when offline.
+  // Page loads get a fresh plain request, as some browsers refuse options on them.
+  const req = navigate ? new Request(url.href, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(e.request, { cache: 'no-cache' });
   e.respondWith(
-    fetch(e.request).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(e.request, copy));
+    fetch(req).then((res) => {
+      if (res.ok && !res.redirected) {
+        const copy = res.clone();
+        e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy)));
+      }
       return res;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
+    }).catch(() => caches.match(e.request)
+      .then((hit) => hit || caches.match(e.request, { ignoreSearch: true }))
+      .then((hit) => hit || (navigate ? caches.match('./') : undefined))
+      .then((hit) => hit || Response.error()))
   );
 });
