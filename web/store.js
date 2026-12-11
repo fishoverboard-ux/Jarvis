@@ -39,7 +39,7 @@ export const isConfigured = () => { const s = getSettings(); return !!(s.owner &
 
 async function api(path, options = {}) {
   const s = getSettings();
-  const res = await fetch(`https://api.github.com/repos/${s.owner}/${s.repo}/${path}`, {
+  const res = await fetch(`https://api.github.com/repos/${s.owner}/${s.repo}${path ? `/${path}` : ''}`, {
     cache: 'no-store',
     ...options,
     headers: {
@@ -92,9 +92,27 @@ export class ApiError extends Error {
 }
 
 export async function testConnection() {
+  if (!isConfigured()) throw new Error('Please fill in your username, data repo and token.');
   const res = await api('');
-  if (!res.ok) throw new ApiError(res.status);
-  return res.json();
+  if (res.ok) return res.json();
+  if (res.status !== 404) throw new ApiError(res.status);
+  // The token works but can't see the repo. Work out why, in plain words.
+  const s = getSettings();
+  let login = '';
+  try {
+    const me = await fetch('https://api.github.com/user', {
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${s.token}`, Accept: 'application/vnd.github+json' },
+    });
+    if (me.ok) login = (await me.json()).login || '';
+  } catch { /* offline: fall through to the general message */ }
+  const err = new ApiError(404);
+  if (login && login.toLowerCase() !== s.owner.toLowerCase()) {
+    err.message = `Your token belongs to "${login}", not "${s.owner}". Check the username is spelled right. If it is, make a new token with Resource owner set to ${s.owner}.`;
+  } else if (login) {
+    err.message = `Your token works, but it can't see "${s.repo}". Check the repo name is spelled right. If it is, make a new token and under Repository access tick ${s.repo}.`;
+  }
+  throw err;
 }
 
 export async function startRecipeImport(url, id) {

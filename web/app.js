@@ -12,7 +12,7 @@ function toast(text) {
   el.textContent = text;
   el.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => el.classList.remove('show'), 2600);
+  toast.timer = setTimeout(() => el.classList.remove('show'), Math.max(2600, text.length * 70));
 }
 
 function route() {
