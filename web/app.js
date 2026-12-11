@@ -264,11 +264,12 @@ function closeSheet(redraw = true) {
 function newRecipeSheet(prefill = '') {
   openSheet(`<h2>New recipe</h2>
     <form data-action="import-link" class="form">
-      <label>Link to a recipe website, YouTube video or Instagram reel
-        <input name="url" type="url" value="${esc(prefill)}" placeholder="Paste a link" autocapitalize="off"></label>
-      <button class="primary">Get recipe</button>
+      <label>Links to recipe websites, YouTube videos or Instagram reels
+        <textarea name="url" rows="3" placeholder="Paste one link, or several (one per line)" autocapitalize="off" autocorrect="off" spellcheck="false" data-noautofocus="1">${esc(prefill)}</textarea></label>
+      <button type="button" data-action="paste-links">Paste link</button>
+      <button class="primary">Get recipes</button>
     </form>
-    <p class="muted">Jarvis reads it on GitHub's computers, usually in 2 to 4 minutes. For a video saved on your phone, share it to “Send video to Jarvis”.</p>
+    <p class="muted">In Instagram, tap Send, then Copy link, then come back here and tap Paste link. Jarvis reads each one on GitHub's computers, usually in 2 to 4 minutes. For a video saved on your phone, share it to “Send video to Jarvis”.</p>
     <button class="link" data-action="manual-recipe">Or type a recipe in myself</button>`);
 }
 
@@ -329,17 +330,34 @@ function editSheet(r) {
 
 // ---------------------------------------------------------------- actions
 
-async function importLink(url, existingId) {
-  const id = existingId || store.newId();
-  store.change({ type: 'recipeUpsert', recipe: { id, status: 'working', title: 'Reading recipe…', sourceUrl: url, error: null, startedAt: store.nowISO(), ...(existingId ? {} : { createdAt: store.nowISO() }) } });
+// The same link pattern the recipe reader uses.
+const findLinks = (text) => [...new Set(String(text || '').match(/https?:\/\/[^\s"'<>)\]]+/g) || [])];
+
+// Starts reading one or more links. Each gets a "reading" placeholder first,
+// saved before GitHub is asked to start, so the reader can fill it in.
+async function importLinks(urls, existingId) {
+  const jobs = urls.map((url, i) => ({ url, id: (i === 0 && existingId) || store.newId(), isNew: !(i === 0 && existingId) }));
+  jobs.forEach(({ url, id, isNew }) => store.change({ type: 'recipeUpsert', recipe: {
+    id, status: 'working', title: 'Reading recipe…', sourceUrl: url, error: null, startedAt: store.nowISO(),
+    ...(isNew ? { createdAt: store.nowISO() } : {}),
+  } }));
   await store.sync();
-  try {
-    await store.startRecipeImport(url, id);
-    toast('Jarvis is reading the recipe…');
-  } catch (err) {
-    store.change({ type: 'recipeUpsert', recipe: { id, status: 'failed', title: 'Couldn\'t read this recipe', error: err.message } });
+  let started = 0;
+  for (const { url, id } of jobs) {
+    try {
+      await store.startRecipeImport(url, id);
+      started++;
+    } catch (err) {
+      store.change({ type: 'recipeUpsert', recipe: { id, status: 'failed', title: 'Couldn\'t read this recipe', error: err.message } });
+    }
   }
-  go(`#/recipe/${id}`);
+  if (started) toast(started === 1 ? 'Jarvis is reading the recipe…' : `Jarvis is reading ${started} recipes…`);
+  return jobs;
+}
+
+async function importLink(url, existingId) {
+  const [job] = await importLinks([url], existingId);
+  go(`#/recipe/${job.id}`);
 }
 
 const actions = {
@@ -404,6 +422,18 @@ const actions = {
     toast(`Added ${items.length} to your shopping list`);
   },
   copy(el) { copy(el.dataset.text, 'Copied'); },
+  async 'paste-links'() {
+    const box = sheetRoot.querySelector('textarea[name=url]');
+    if (!box) return;
+    try {
+      const links = findLinks(await navigator.clipboard.readText());
+      if (!links.length) { toast('There\'s no link on your clipboard. Copy one first.'); return; }
+      box.value = [box.value.trim(), ...links].filter(Boolean).join('\n');
+    } catch {
+      toast('Tap the box, then tap Paste.');
+      box.focus();
+    }
+  },
 };
 
 const forms = {
@@ -415,10 +445,12 @@ const forms = {
     form.item.focus();
   },
   'import-link'(form) {
-    const url = form.url.value.match(/https?:\/\/\S+/)?.[0];
-    if (!url) { toast('That doesn\'t look like a link'); return; }
+    const urls = findLinks(form.url.value);
+    if (!urls.length) { toast('That doesn\'t look like a link'); return; }
+    if (urls.length > 1 && !confirm(`Read ${urls.length} recipes? Videos cost about 5 to 10p each.`)) return;
     closeSheet();
-    importLink(url);
+    if (urls.length === 1) importLink(urls[0]);
+    else { go('#/recipes'); importLinks(urls); }
   },
   async 'save-settings'(form) {
     store.saveSettings({ owner: form.owner.value, repo: form.repo.value, token: form.token.value });
