@@ -54,7 +54,7 @@ In Instagram: **Share** (paper plane) → **More** / **Share to…** → **Save 
 ### "Send video to Jarvis" (Share menu, for saved videos)
 
 Use this when Instagram won't let Jarvis download a reel: save the reel first (Share → **Download**, or screen-record it), then share the video from Photos.
-Keep it short: trim the video to the recipe part. GitHub won't take a file over 100 MB, and a long video can make the Shortcut run out of memory.
+Keep it short: trim the video to the recipe part. GitHub won't take an upload over 100 MB, which means a video of about 70 MB at most, and a long video can make the Shortcut run out of memory.
 
 Build this one by hand: open **Shortcuts** → **+** → rename it, then add the actions below.
 

@@ -34,13 +34,14 @@ class Friendly(Exception):
 # Each run marks the recipe with its own attempt id when it starts. Its final
 # result is only written if the recipe still exists (it wasn't removed while
 # being read) and no newer attempt (a Try again) has started since.
-ATTEMPT = os.environ.get("GITHUB_RUN_ID") or datastore.new_id()
+ATTEMPT = (f'{os.environ["GITHUB_RUN_ID"]}-{os.environ.get("GITHUB_RUN_ATTEMPT", "1")}'
+           if os.environ.get("GITHUB_RUN_ID") else datastore.new_id())
 
 
 def start(recipe_id, url):
     def change(data):
         fields = {"status": "working", "sourceUrl": url or "", "error": None, "title": "Reading recipe…",
-                  "attempt": ATTEMPT, "startedAt": datastore.now()}
+                  "attempt": ATTEMPT, "startedAt": datastore.now(), "finishedAt": None}
         for r in data["recipes"]:
             if r["id"] == recipe_id:
                 r.update(fields)
@@ -230,8 +231,13 @@ def run_job(recipe_id, url=None, file_path=None, remove_after=None):
 def main():
     if "--inbox" in sys.argv:
         root = datastore.DATA_DIR
+        # Start from the newest copy, not the commit that started this run: an earlier
+        # run may have read (and removed) some of these videos while this one waited.
+        datastore.refresh()
         videos = [p for p in glob.glob(os.path.join(root, "inbox", "*")) if p.lower().endswith(VIDEO_EXT)]
         for path in videos:
+            if not os.path.exists(path):  # saving the last one fetched the newest copy again
+                continue
             local = os.path.join(tempfile.mkdtemp(), os.path.basename(path))
             shutil.copy(path, local)  # the data checkout gets reset while saving
             run_job(datastore.new_id(), file_path=local, remove_after=os.path.relpath(path, root))

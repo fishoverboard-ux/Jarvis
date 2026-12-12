@@ -55,6 +55,13 @@ def _save(name, data):
         fh.write("\n")
 
 
+def refresh():
+    """Bring the data folder up to date with the newest copy on GitHub."""
+    branch = _branch()
+    _git("fetch", "--quiet", "origin", branch)
+    _git("reset", "--quiet", "--hard", "FETCH_HEAD")
+
+
 def update(name, change, message, extra_paths_to_remove=(), files=None):
     """Apply change(data) to the latest file and push. Retries on conflicts.
 

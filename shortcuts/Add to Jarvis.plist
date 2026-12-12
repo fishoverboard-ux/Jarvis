@@ -10,7 +10,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>9A0B63A4-FCC8-4605-A15E-3C242D9C1EEE</string>
+				<string>C4CFD543-7157-41D4-B411-E0226E2F5E12</string>
 				<key>WFTextActionText</key>
 				<dict>
 					<key>Value</key>
@@ -31,7 +31,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>251E7EF5-BEA7-4368-9B44-BC2DB263E8F9</string>
+				<string>4EE240E0-1414-45AB-AC49-17E9620DFE14</string>
 				<key>WFAskActionPrompt</key>
 				<string>What would you like to add?</string>
 				<key>WFInputType</key>
@@ -48,7 +48,7 @@
 				<key>ShowHeaders</key>
 				<true/>
 				<key>UUID</key>
-				<string>C687DB3A-2060-4F85-974F-D71901AEC02C</string>
+				<string>0248E946-1EAC-4B4B-9C84-E968635F2DDD</string>
 				<key>WFHTTPBodyType</key>
 				<string>JSON</string>
 				<key>WFHTTPHeaders</key>
@@ -83,7 +83,7 @@
 												<key>OutputName</key>
 												<string>Text</string>
 												<key>OutputUUID</key>
-												<string>9A0B63A4-FCC8-4605-A15E-3C242D9C1EEE</string>
+												<string>C4CFD543-7157-41D4-B411-E0226E2F5E12</string>
 												<key>Type</key>
 												<string>ActionOutput</string>
 											</dict>
@@ -241,7 +241,7 @@
 																	<key>OutputName</key>
 																	<string>Provided Input</string>
 																	<key>OutputUUID</key>
-																	<string>251E7EF5-BEA7-4368-9B44-BC2DB263E8F9</string>
+																	<string>4EE240E0-1414-45AB-AC49-17E9620DFE14</string>
 																	<key>Type</key>
 																	<string>ActionOutput</string>
 																</dict>
@@ -277,7 +277,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>D6E3CF4E-326D-4E57-9FA4-28D7DEC001DF</string>
+				<string>FDD7288B-5662-4ECC-891C-146517F7FBD4</string>
 				<key>WFTextActionText</key>
 				<dict>
 					<key>Value</key>
@@ -289,7 +289,7 @@
 								<key>OutputName</key>
 								<string>Contents of URL</string>
 								<key>OutputUUID</key>
-								<string>C687DB3A-2060-4F85-974F-D71901AEC02C</string>
+								<string>0248E946-1EAC-4B4B-9C84-E968635F2DDD</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>
@@ -308,13 +308,13 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>EB43807D-A1B2-4036-B4E8-E0BC10250025</string>
+				<string>8A297106-84C4-449D-BB0E-1C4018FE3A90</string>
 				<key>UUID</key>
-				<string>43FE900C-F4BD-4B32-9FD3-676F57786ED6</string>
+				<string>7F3C7C3E-24EA-45E4-A686-D0DCA5095F51</string>
 				<key>WFCondition</key>
 				<integer>99</integer>
 				<key>WFConditionalActionString</key>
-				<string>"message"</string>
+				<string>message</string>
 				<key>WFControlFlowMode</key>
 				<integer>0</integer>
 				<key>WFInput</key>
@@ -328,7 +328,7 @@
 							<key>OutputName</key>
 							<string>Text</string>
 							<key>OutputUUID</key>
-							<string>D6E3CF4E-326D-4E57-9FA4-28D7DEC001DF</string>
+							<string>FDD7288B-5662-4ECC-891C-146517F7FBD4</string>
 							<key>Type</key>
 							<string>ActionOutput</string>
 						</dict>
@@ -354,7 +354,7 @@
 								<key>OutputName</key>
 								<string>Text</string>
 								<key>OutputUUID</key>
-								<string>D6E3CF4E-326D-4E57-9FA4-28D7DEC001DF</string>
+								<string>FDD7288B-5662-4ECC-891C-146517F7FBD4</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>
@@ -366,7 +366,7 @@
 					<string>WFTextTokenString</string>
 				</dict>
 				<key>UUID</key>
-				<string>E3E5FD1F-1477-4F60-B021-D6987E7E35A2</string>
+				<string>60F86F8B-7A5B-4F79-ACA9-A98D0B881B3F</string>
 			</dict>
 		</dict>
 		<dict>
@@ -375,9 +375,9 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>EB43807D-A1B2-4036-B4E8-E0BC10250025</string>
+				<string>8A297106-84C4-449D-BB0E-1C4018FE3A90</string>
 				<key>UUID</key>
-				<string>A80CCD60-C520-4A75-A892-8D30957778D9</string>
+				<string>75BBB85D-EF28-4060-A969-252D111811B7</string>
 				<key>WFControlFlowMode</key>
 				<integer>1</integer>
 			</dict>
@@ -398,7 +398,7 @@
 								<key>OutputName</key>
 								<string>Provided Input</string>
 								<key>OutputUUID</key>
-								<string>251E7EF5-BEA7-4368-9B44-BC2DB263E8F9</string>
+								<string>4EE240E0-1414-45AB-AC49-17E9620DFE14</string>
 								<key>Type</key>
 								<string>ActionOutput</string>
 							</dict>
@@ -410,7 +410,7 @@
 					<string>WFTextTokenString</string>
 				</dict>
 				<key>UUID</key>
-				<string>49C8B29F-D4B9-4406-B14A-04BF8D0893BC</string>
+				<string>DCEDBA5D-AAA3-440C-9563-66D553D9B42D</string>
 			</dict>
 		</dict>
 		<dict>
@@ -419,9 +419,9 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>GroupingIdentifier</key>
-				<string>EB43807D-A1B2-4036-B4E8-E0BC10250025</string>
+				<string>8A297106-84C4-449D-BB0E-1C4018FE3A90</string>
 				<key>UUID</key>
-				<string>A0E9D00B-F978-449D-92EB-D67177419F6D</string>
+				<string>C95C309D-19F6-4F25-AB03-A56A50E55AED</string>
 				<key>WFControlFlowMode</key>
 				<integer>2</integer>
 			</dict>

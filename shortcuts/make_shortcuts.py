@@ -146,7 +146,7 @@ def shortcut(actions, token_index, input_types, types, glyph, color):
 def error_check(post):
     """GitHub answers a good request with an empty reply (204), or with the run's details in newer
     API versions, and a bad one with {"message": ...}. Read the reply as plain text (Get Dictionary
-    Value fails outright on the empty reply) and treat it as an error only if it has a "message"."""
+    Value fails outright on the empty reply) and treat it as an error only if it mentions "message" (run details never do)."""
     return text_action(out(post, "Contents of URL"))
 
 
@@ -175,7 +175,7 @@ def save_to_jarvis(base):
         action("alert", WFAlertActionTitle="Jarvis couldn't save it",
                WFAlertActionMessage=text("GitHub said: ", out(err, "Text")),
                WFAlertActionCancelButtonShown=False),
-    ], contains='"message"', else_actions=[
+    ], contains='message', else_actions=[
         action("notification", WFNotificationActionTitle="Saving to Jarvis",
                WFNotificationActionBody=text("Reading the recipe from ", out(link, "Item from List"),
                                              ". It'll be in Jarvis in a few minutes.")),
@@ -192,7 +192,7 @@ def add_to_jarvis(base):
     err = error_check(post)
     report, _ = if_block(99, out(err, "Text"), [
         action("showresult", Text=text("Sorry, Jarvis couldn't add that. GitHub said: ", out(err, "Text"))),
-    ], contains='"message"', else_actions=[
+    ], contains='message', else_actions=[
         action("showresult", Text=text("Added ", said, " to your list.")),
     ])
     return shortcut([token, ask, post, err] + report, 0, [], [], 59446, 4251333119)
