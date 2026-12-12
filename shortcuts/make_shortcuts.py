@@ -140,8 +140,9 @@ def shortcut(actions, token_index, input_types, types, glyph, color):
 
 
 def error_check(post):
-    """GitHub answers a good request with nothing, and a bad one with {"message": ...}."""
-    return action("getvalueforkey", WFDictionaryKey="message", WFInput=var(out(post, "Contents of URL")))
+    """GitHub answers a good request with an empty reply (204), and a bad one with {"message": ...}.
+    Read the reply as plain text: Get Dictionary Value fails outright on the empty reply."""
+    return text_action(out(post, "Contents of URL"))
 
 
 def save_to_jarvis(base):
@@ -165,9 +166,9 @@ def save_to_jarvis(base):
     post = post_dispatch(f"{base}/actions/workflows/save-recipe.yml/dispatches", token,
                          [("url", (out(link, "Item from List"),))])
     err = error_check(post)
-    report, _ = if_block(100, out(err, "Dictionary Value"), [
+    report, _ = if_block(100, out(err, "Text"), [
         action("alert", WFAlertActionTitle="Jarvis couldn't save it",
-               WFAlertActionMessage=text("GitHub said: ", out(err, "Dictionary Value")),
+               WFAlertActionMessage=text("GitHub said: ", out(err, "Text")),
                WFAlertActionCancelButtonShown=False),
     ], [
         action("notification", WFNotificationActionTitle="Saving to Jarvis",
@@ -184,8 +185,8 @@ def add_to_jarvis(base):
     said = out(ask, "Provided Input")
     post = post_dispatch(f"{base}/actions/workflows/add-items.yml/dispatches", token, [("items", (said,))])
     err = error_check(post)
-    report, _ = if_block(100, out(err, "Dictionary Value"), [
-        action("showresult", Text=text("Sorry, Jarvis couldn't add that. GitHub said: ", out(err, "Dictionary Value"))),
+    report, _ = if_block(100, out(err, "Text"), [
+        action("showresult", Text=text("Sorry, Jarvis couldn't add that. GitHub said: ", out(err, "Text"))),
     ], [
         action("showresult", Text=text("Added ", said, " to your list.")),
     ])

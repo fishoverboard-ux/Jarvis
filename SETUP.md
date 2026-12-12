@@ -25,33 +25,20 @@ About 20 minutes, once. You'll need your iPhone and a computer with a web browse
 
 ## 3. Shortcuts (Siri and the Share menu)
 
-For each one: open the **Shortcuts** app → **+** → tap the name at the top to rename it → add the actions below.
-In Jarvis → **Settings**, the "For your Shortcuts" buttons copy each address and the Authorization value for you.
+"Add to Jarvis" (Siri) and "Save to Jarvis" (Share menu) come ready-made, so there's nothing to build by hand.
+They're made by `shortcuts/make_shortcuts.py` and have to be signed on a Mac before an iPhone will add them:
 
-For every **Get Contents of URL** action below: tap the arrow (▸) to show more, set **Method** as stated, then under **Headers** add
-`Authorization` = *(paste the Authorization value)* and `Accept` = `application/vnd.github+json`,
-and set **Request Body** to **JSON**.
-
-### "Add to Jarvis" (Siri)
-
-1. **Ask for Input**. Prompt: *What would you like to add?*
-2. **Get Contents of URL**. URL: the *Add to Jarvis address*. Method: **POST**. JSON body:
-   - `ref` (Text) = `main`
-   - `inputs` (Dictionary) → inside it add `items` (Text) = **Provided Input** (choose it from the variables above the keyboard)
-3. **Show Result** or **Speak Text**: *Added*.
+1. On the Mac, in the `shortcuts` folder, run `python3 make_shortcuts.py YOUR-USERNAME`. Then for each file:
+   `plutil -convert binary1 -o "Save to Jarvis.wflow" "Save to Jarvis.plist"` and
+   `shortcuts sign --mode anyone --input "Save to Jarvis.wflow" --output "Save to Jarvis.shortcut"`.
+   (`shortcuts sign` won't take the text version of the file, so convert it first.)
+2. On the iPhone, delete any older Shortcut with the same name. In Jarvis → **Settings**, tap **Authorization value** to copy your key.
+3. AirDrop both `.shortcut` files to the iPhone, tap **Add Shortcut**, and paste the key when asked.
 
 Now say **"Hey Siri, Add to Jarvis"**, then the items, e.g. *"eggs, bread and bin bags"*. It shows up in Jarvis within about 30 seconds.
 
-### "Save to Jarvis" (Share menu, for links)
-
-1. Tap **ⓘ** at the bottom → turn on **Show in Share Sheet**. Tap **Share Sheet Types** and select only **URLs** and **Text**.
-2. **Get URLs from Input** (input: Shortcut Input).
-3. **Get Contents of URL**. URL: the *Save to Jarvis address*. Method: **POST**. JSON body:
-   - `ref` (Text) = `main`
-   - `inputs` (Dictionary) → `url` (Text) = **URLs** (the result of step 2)
-4. **Show Notification**: *Jarvis is reading the recipe*.
-
-In Instagram or Safari: **Share → Save to Jarvis**. The recipe appears in Jarvis in 2 to 4 minutes.
+In Instagram: **Share** (paper plane) → **More** / **Share to…** → **Save to Jarvis**. It finds the link in whatever is shared
+(falling back to a copied link), and the recipe appears in Jarvis in 2 to 4 minutes. If anything goes wrong it shows what GitHub said.
 
 **YouTube:** YouTube blocks GitHub's computers, so YouTube links usually fail. For now, screen-record the video (or the part with the recipe) and use "Send video to Jarvis".
 

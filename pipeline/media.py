@@ -120,13 +120,18 @@ def transcribe(video, max_minutes=40):
     """Speech to text with Whisper, running on the GitHub computer (free)."""
     if not has_audio(video):
         return None
-    audio = video + ".wav"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-i", video, "-t", str(max_minutes * 60),
-                    "-ac", "1", "-ar", "16000", audio, "-y"], check=True)
+    # Decode with ffmpeg ourselves and hand Whisper the raw samples: faster-whisper's own decoder uses PyAV,
+    # and a PyAV update (Dec 2026) broke it ("open() got an unexpected keyword argument 'metadata_errors'").
+    import numpy as np
+    pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", video, "-t", str(max_minutes * 60),
+                          "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], check=True, capture_output=True).stdout
+    samples = np.frombuffer(pcm, dtype=np.float32)
+    if not samples.size:
+        return None
     from faster_whisper import WhisperModel
-    size = "small" if duration(audio) < 20 * 60 else "base"
+    size = "small" if samples.size / 16000 < 20 * 60 else "base"
     model = WhisperModel(size, device="cpu", compute_type="int8")
-    segments, info = model.transcribe(audio, vad_filter=True, beam_size=5, condition_on_previous_text=False)
+    segments, info = model.transcribe(samples, vad_filter=True, beam_size=5, condition_on_previous_text=False)
     text = " ".join(s.text.strip() for s in segments).strip()
     print(f"Transcribed {info.duration:.0f}s of {info.language} speech")
     return text or None
