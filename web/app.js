@@ -494,7 +494,7 @@ const actions = {
     itemSheet(el.dataset.id);
     // Focus during the tap itself, so iOS shows the keyboard straight away.
     const box = sheetRoot.querySelector('input[name=item]');
-    if (box) { box.focus(); box.select(); }
+    if (box) { box.focus(); box.setSelectionRange(0, box.value.length); }
   },
   'delete-item'(el, e) { e.stopPropagation(); store.change({ type: 'deleteItems', ids: [el.dataset.id] }); },
   'clear-done'() { store.change({ type: 'deleteItems', ids: store.state('shopping').items.filter((i) => i.done).map((i) => i.id) }); },
@@ -581,8 +581,9 @@ const forms = {
     const name = store.cleanItem(form.item.value);
     if (!name) { toast('Type a name, or remove the item with ✕'); return; }
     const same = item && store.state('shopping').items.find((i) => i.id !== item.id && !i.done && i.name.toLowerCase() === name.toLowerCase());
-    if (same && !item.done) store.change({ type: 'deleteItems', ids: [item.id] }); // already on the list
-    else if (item && name !== item.name) store.change({ type: 'renameItem', id: item.id, name });
+    if (!item) { toast('That item was removed'); closeSheet(); return; }
+    if (same) { store.change({ type: 'deleteItems', ids: [item.id] }); toast(`${name} is already on your list`); } // merge duplicates
+    else if (name !== item.name) store.change({ type: 'renameItem', id: item.id, name });
     closeSheet();
   },
   'add-item'(form) {
