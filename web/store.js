@@ -194,6 +194,11 @@ const REDUCERS = {
     const item = d.items.find((i) => i.id === op.id);
     if (item) { item.done = op.done; item.doneAt = op.done ? op.at : null; }
   },
+  renameItem(d, op) {
+    const item = d.items.find((i) => i.id === op.id);
+    const name = cleanItem(op.name || '');
+    if (item && name) item.name = name;
+  },
   deleteItems(d, op) { const ids = new Set(op.ids); d.items = d.items.filter((i) => !ids.has(i.id)); },
   // recipes
   recipeUpsert(d, op) {
@@ -207,7 +212,7 @@ const REDUCERS = {
 };
 
 const FILE_OF = {
-  addItems: 'shopping', toggleItem: 'shopping', deleteItems: 'shopping',
+  addItems: 'shopping', toggleItem: 'shopping', renameItem: 'shopping', deleteItems: 'shopping',
   recipeUpsert: 'recipes', recipeDelete: 'recipes',
   mealAdd: 'plan', mealDelete: 'plan',
 };
