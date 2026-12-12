@@ -1,17 +1,21 @@
 # Setting up Jarvis
 
-About 20 minutes, once. You'll need your iPhone and a computer with a web browser.
+About 20 minutes, once. You'll need your iPhone and a computer with a web browser,
+plus a Mac for the Siri and Share-menu Shortcuts (they have to be signed on a Mac).
 "Your username" below means your **personal** GitHub username.
 
 ## 1. GitHub (on the computer)
 
 1. **Make the app repo public.** Open github.com/YOUR-USERNAME/jarvis → **Settings** → scroll to the bottom → **Change visibility** → **Public**. (Only the app's code is in here. Your data stays private.)
 2. **Turn on the website.** Same repo → **Settings** → **Pages** → under *Build and deployment*, set **Source** to **GitHub Actions**. Then tell Claude, who will publish it. Your app will live at `https://YOUR-USERNAME.github.io/Jarvis/`.
-3. **Add your Claude key to the data repo.**
+3. **Make the private data repo.** On github.com → **+** → **New repository**. Name it `jarvis-data`, choose **Private**, and create it.
+   Then copy everything inside this repo's `data-repo` folder into it, including the hidden `.github` folder
+   (it holds the workflows), and commit to the **main** branch. (Claude can do this step for you.)
+4. **Add your Claude key to the data repo.**
    - On console.anthropic.com (sign up if needed, separate from the Claude chat app): **Billing** → add £5 of credit. Then **API Keys** → **Create Key** → name it *Jarvis* → copy it.
    - Open github.com/YOUR-USERNAME/jarvis-data → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
    - Name: `ANTHROPIC_API_KEY`. Secret: paste the key. Click **Add secret**.
-4. **Make a token for your phone.** Go to github.com/settings/personal-access-tokens/new
+5. **Make a token for your phone.** Go to github.com/settings/personal-access-tokens/new
    - Token name: *Jarvis iPhone*. Expiration: the longest option offered.
    - Repository access: **Only select repositories** → choose **jarvis-data**.
    - Permissions → Repository permissions: **Contents → Read and write**, **Actions → Read and write**.
@@ -50,14 +54,20 @@ In Instagram: **Share** (paper plane) → **More** / **Share to…** → **Save 
 ### "Send video to Jarvis" (Share menu, for saved videos)
 
 Use this when Instagram won't let Jarvis download a reel: save the reel first (Share → **Download**, or screen-record it), then share the video from Photos.
+Keep it short: trim the video to the recipe part. GitHub won't take an upload over 100 MB, which means a video of about 70 MB at most, and a long video can make the Shortcut run out of memory.
+
+Build this one by hand: open **Shortcuts** → **+** → rename it, then add the actions below.
 
 1. Tap **ⓘ** → **Show in Share Sheet**. Share Sheet Types: **Media** and **Files** only.
 2. **Base64 Encode** (input: Shortcut Input). Tap ▸ and set Line Breaks to **None**.
 3. **Format Date** (Current Date). Date Format: **Custom**, format string `yyyyMMdd-HHmmss`.
-4. **Get Contents of URL**. URL: the *Send video to Jarvis address*, followed by `video-`, then the **Formatted Date** variable, then `.mp4`. Method: **PUT**. JSON body:
+4. **Get Contents of URL**. URL: the *Send video to Jarvis address*, followed by `video-`, then the **Formatted Date** variable, then `.mp4`.
+   Tap ▸. Method: **PUT**. Headers: `Authorization` = *(Jarvis → Settings → Authorization value)* and `Accept` = `application/vnd.github+json`.
+   Request Body: **JSON**, with:
    - `message` (Text) = `Video from iPhone`
    - `content` (Text) = **Base64 Encoded**
-5. **Show Notification**: *Jarvis is reading the recipe*.
+5. **Get Dictionary Value**: Value for `content` in **Contents of URL**.
+6. **If** Dictionary Value **has any value**: **Show Notification** *Jarvis is reading the recipe*. **Otherwise**: **Show Result** **Contents of URL** (that's GitHub explaining what went wrong).
 
 ## 4. Tesco
 

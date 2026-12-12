@@ -16,6 +16,13 @@ on:
 permissions:
   contents: write
 
+# Uploaded videos are handled one run at a time, so two runs never read the same
+# video. (A run waiting behind another may be replaced by a newer one; that's fine,
+# because each run reads every video in inbox/.) Links run side by side.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'jarvis-inbox' || format('recipe-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   save:
     runs-on: ubuntu-latest

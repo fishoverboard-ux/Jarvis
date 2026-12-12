@@ -37,8 +37,11 @@ def download_with_ytdlp(url, workdir, youtube=False):
     for path in glob.glob(os.path.join(workdir, "*.info.json")):
         with open(path, encoding="utf-8") as fh:
             info = json.load(fh)
+    # Only a finished download counts (yt-dlp leaves .part/.ytdl files when it stops part-way).
     video = next((p for p in glob.glob(os.path.join(workdir, "video.*"))
-                  if not p.endswith((".json", ".vtt"))), None)
+                  if not p.endswith((".json", ".vtt", ".part", ".ytdl", ".temp"))), None)
+    if video and result.returncode != 0 and not has_audio(video) and duration(video) <= 0:
+        video = None
     subs = None
     vtts = sorted(glob.glob(os.path.join(workdir, "*.vtt")))
     if vtts:

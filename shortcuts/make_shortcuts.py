@@ -105,11 +105,13 @@ def post_dispatch(url, token_action, inputs):
     )
 
 
-def if_block(condition, ref, then_actions, else_actions=None):
-    """condition: 100 = has any value, 101 = does not have any value. Returns (actions, end_action)."""
+def if_block(condition, ref, then_actions, else_actions=None, contains=None):
+    """condition: 99 = contains `contains`, 100 = has any value, 101 = does not have any value.
+    Returns (actions, end_action)."""
     group = uid()
+    extra = {"WFConditionalActionString": contains} if contains is not None else {}
     acts = [action("conditional", GroupingIdentifier=group, WFControlFlowMode=0, WFCondition=condition,
-                   WFInput={"Type": "Variable", "Variable": var(ref)})]
+                   WFInput={"Type": "Variable", "Variable": var(ref)}, **extra)]
     acts += then_actions
     if else_actions is not None:
         acts.append(action("conditional", GroupingIdentifier=group, WFControlFlowMode=1))
@@ -142,8 +144,9 @@ def shortcut(actions, token_index, input_types, types, glyph, color):
 
 
 def error_check(post):
-    """GitHub answers a good request with an empty reply (204), and a bad one with {"message": ...}.
-    Read the reply as plain text: Get Dictionary Value fails outright on the empty reply."""
+    """GitHub answers a good request with an empty reply (204), or with the run's details in newer
+    API versions, and a bad one with {"message": ...}. Read the reply as plain text (Get Dictionary
+    Value fails outright on the empty reply) and treat it as an error only if it mentions "message" (run details never do)."""
     return text_action(out(post, "Contents of URL"))
 
 
@@ -168,11 +171,11 @@ def save_to_jarvis(base):
     post = post_dispatch(f"{base}/actions/workflows/save-recipe.yml/dispatches", token,
                          [("url", (out(link, "Item from List"),))])
     err = error_check(post)
-    report, _ = if_block(100, out(err, "Text"), [
+    report, _ = if_block(99, out(err, "Text"), [
         action("alert", WFAlertActionTitle="Jarvis couldn't save it",
                WFAlertActionMessage=text("GitHub said: ", out(err, "Text")),
                WFAlertActionCancelButtonShown=False),
-    ], [
+    ], contains='message', else_actions=[
         action("notification", WFNotificationActionTitle="Saving to Jarvis",
                WFNotificationActionBody=text("Reading the recipe from ", out(link, "Item from List"),
                                              ". It'll be in Jarvis in a few minutes.")),
@@ -187,9 +190,9 @@ def add_to_jarvis(base):
     said = out(ask, "Provided Input")
     post = post_dispatch(f"{base}/actions/workflows/add-items.yml/dispatches", token, [("items", (said,))])
     err = error_check(post)
-    report, _ = if_block(100, out(err, "Text"), [
+    report, _ = if_block(99, out(err, "Text"), [
         action("showresult", Text=text("Sorry, Jarvis couldn't add that. GitHub said: ", out(err, "Text"))),
-    ], [
+    ], contains='message', else_actions=[
         action("showresult", Text=text("Added ", said, " to your list.")),
     ])
     return shortcut([token, ask, post, err] + report, 0, [], [], 59446, 4251333119)

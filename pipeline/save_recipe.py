@@ -31,13 +31,35 @@ class Friendly(Exception):
 
 # ---------------------------------------------------------------- helpers
 
-def upsert(recipe_id, fields):
+# Each run marks the recipe with its own attempt id when it starts. Its final
+# result is only written if the recipe still exists (it wasn't removed while
+# being read) and no newer attempt (a Try again) has started since.
+ATTEMPT = (f'{os.environ["GITHUB_RUN_ID"]}-{os.environ.get("GITHUB_RUN_ATTEMPT", "1")}'
+           if os.environ.get("GITHUB_RUN_ID") else datastore.new_id())
+
+
+def start(recipe_id, url):
     def change(data):
+        fields = {"status": "working", "sourceUrl": url or "", "error": None, "title": "Reading recipe…",
+                  "attempt": ATTEMPT, "startedAt": datastore.now(), "finishedAt": None}
         for r in data["recipes"]:
             if r["id"] == recipe_id:
                 r.update(fields)
                 return
         data["recipes"].insert(0, {"id": recipe_id, "createdAt": datastore.now(), **fields})
+    return change
+
+
+def finish(recipe_id, fields):
+    def change(data):
+        for r in data["recipes"]:
+            if r["id"] == recipe_id:
+                if r.get("attempt") not in (None, ATTEMPT):
+                    print("A newer attempt has started; leaving the recipe to it")
+                    return
+                r.update(fields, finishedAt=datastore.now())
+                return
+        print("The recipe was removed while it was being read; not adding it back")
     return change
 
 
@@ -51,7 +73,7 @@ def linked_written_recipe(text):
         except Exception:
             continue
         recipe = html_tools.jsonld_recipe(page)
-        if recipe and recipe["ingredients"]:
+        if recipe and recipe["ingredients"] and recipe["steps"]:
             recipe["notes"] = f"Written recipe: {link}"
             return recipe
     return None
@@ -84,11 +106,12 @@ def from_website(url):
         raise Friendly("Jarvis couldn't open that page. Check the link and try again.")
     exact = html_tools.jsonld_recipe(page)
     image_url = html_tools.meta("og:image", page)
-    if exact and exact["ingredients"]:
+    if exact and exact["ingredients"] and exact["steps"]:
         exact["imageUrl"] = exact.get("imageUrl") or image_url
         return exact, None
+    # No recipe card, or one missing its ingredients or method: read the whole page instead.
     recipe = claude_writer.write("recipe website", url,
-                                 title=html_tools.meta("og:title", page) or html_tools.title(page),
+                                 title=((exact or {}).get("title") if exact and exact.get("title") != "Untitled recipe" else None) or html_tools.meta("og:title", page) or html_tools.title(page),
                                  page_text=html_tools.page_text(page))
     recipe["imageUrl"] = image_url
     return recipe, None
@@ -169,9 +192,7 @@ def kind_for(url):
 # ---------------------------------------------------------------- jobs
 
 def run_job(recipe_id, url=None, file_path=None, remove_after=None):
-    datastore.update("recipes.json", upsert(recipe_id, {"status": "working", "sourceUrl": url or "", "error": None,
-                                                         "title": "Reading recipe…"}),
-                     "Start reading a recipe")
+    datastore.update("recipes.json", start(recipe_id, url), "Start reading a recipe")
     workdir = tempfile.mkdtemp()
     try:
         if file_path:
@@ -184,7 +205,7 @@ def run_job(recipe_id, url=None, file_path=None, remove_after=None):
             rel = f"images/{recipe_id}.jpg"
             files[rel] = thumb
             fields["image"] = rel
-        datastore.update("recipes.json", upsert(recipe_id, fields), f"Save recipe: {recipe['title']}",
+        datastore.update("recipes.json", finish(recipe_id, fields), f"Save recipe: {recipe['title']}",
                          extra_paths_to_remove=[remove_after] if remove_after else (), files=files)
         print("Saved:", recipe["title"])
     except Exception as exc:
@@ -195,9 +216,14 @@ def run_job(recipe_id, url=None, file_path=None, remove_after=None):
             message = "This doesn't seem to contain a recipe."
         else:
             message = f"Something went wrong: {exc}"
-        datastore.update("recipes.json", upsert(recipe_id, {"status": "failed", "error": message,
-                                                             "title": "Couldn't read this recipe"}),
-                         "Recipe failed", extra_paths_to_remove=[remove_after] if remove_after else ())
+        # A video that couldn't be read is kept (moved to failed/) rather than deleted.
+        files = {}
+        if remove_after:
+            with open(file_path, "rb") as fh:
+                files["failed/" + os.path.basename(remove_after)] = fh.read()
+        datastore.update("recipes.json", finish(recipe_id, {"status": "failed", "error": message,
+                                                            "title": "Couldn't read this recipe"}),
+                         "Recipe failed", extra_paths_to_remove=[remove_after] if remove_after else (), files=files)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
@@ -205,8 +231,13 @@ def run_job(recipe_id, url=None, file_path=None, remove_after=None):
 def main():
     if "--inbox" in sys.argv:
         root = datastore.DATA_DIR
+        # Start from the newest copy, not the commit that started this run: an earlier
+        # run may have read (and removed) some of these videos while this one waited.
+        datastore.refresh()
         videos = [p for p in glob.glob(os.path.join(root, "inbox", "*")) if p.lower().endswith(VIDEO_EXT)]
         for path in videos:
+            if not os.path.exists(path):  # saving the last one fetched the newest copy again
+                continue
             local = os.path.join(tempfile.mkdtemp(), os.path.basename(path))
             shutil.copy(path, local)  # the data checkout gets reset while saving
             run_job(datastore.new_id(), file_path=local, remove_after=os.path.relpath(path, root))
