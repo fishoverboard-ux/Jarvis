@@ -175,7 +175,9 @@ def process(item, run):
 
     def refused(why):
         print(f"  Instagram refused ({why})")
-        run.refused_codes.append(code)
+        run.video_refusals = 0
+        if code not in run.refused_codes:  # one stubborn post alone mustn't pause the queue
+            run.refused_codes.append(code)
         n = tries + 1
         set_item(code, queue={"refusedInRow": run.refused_codes}, tries=n,
                  status="pending" if n < MAX_TRIES else "refused", error=why)
@@ -183,7 +185,9 @@ def process(item, run):
     def failed(why, **fields):
         print(f"  failed: {why}")
         run.other_failures += 1
-        set_item(code, error=why, tries=tries + 1, **fields)
+        run.video_refusals = 0
+        run.refused_codes = []
+        set_item(code, queue={"refusedInRow": []}, error=why, tries=tries + 1, **fields)
 
     try:
         title, caption = preview(url)
@@ -216,11 +220,12 @@ def process(item, run):
         remove_recipe(recipe_id)
         return ok(status="notrecipe", reason="read in full: no recipe")
     if message == save_recipe.INSTAGRAM_REFUSED:
-        # Claude has already been paid to look at it, so it isn't retried automatically. The card
-        # stays in the book with Try again and the screen-record tip.
+        # Claude has usually been paid to look at the caption by now, so it isn't retried automatically.
+        # The card stays in the book with Try again and the screen-record tip.
         print("  video download refused; leaving the card for Try again")
         run.video_refusals += 1
-        set_item(code, status="failed", error=message, tries=tries + 1)
+        run.refused_codes, run.other_failures = [], 0
+        set_item(code, queue={"refusedInRow": []}, status="failed", error=message, tries=tries + 1)
         return
     # Anything else stays in the recipe book as "Couldn't read this recipe", with Try again.
     return failed(message, status="failed")
