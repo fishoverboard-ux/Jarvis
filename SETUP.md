@@ -73,6 +73,18 @@ Build this one by hand: open **Shortcuts** → **+** → rename it, then add the
 
 In Jarvis, tap **Copy list for Claude**, paste it into Claude on your Mac, and ask: *"Add these to my Tesco basket."*
 
+## 5. Import your Instagram saved posts (once)
+
+1. In Instagram: profile → ☰ → **Accounts Center** → **Your information and permissions** → **Download your information** → **Download or transfer information** → your account → **Some of your information** → tick only **Saved** → **Download to device**, with **Format: JSON** and **Date range: All time**.
+2. When Instagram emails you, download the zip and give it to Claude in the Jarvis project.
+3. Claude counts the saved posts (by collection), tells you roughly what the import will cost, and starts it once you say go.
+
+Jarvis then reads about 25 posts an hour. A quick, very cheap check skips posts that aren't recipes; the rest land in the **Instagram** group in Recipes. If Instagram starts refusing, Jarvis waits a few hours and carries on by itself.
+
+(Behind the scenes: `pipeline/instagram_export.py` turns the export into `data/instagram-import.json` in jarvis-data, and the **Import Instagram saved posts** action works through it, then switches itself off. To start it again, open that action in jarvis-data's Actions tab and tap **Enable workflow**.)
+
+Reading a reel uses about 2 to 4 minutes of GitHub's free monthly allowance, so a few hundred reels can use most of a month's 2,000 minutes. Claude will tell you the likely total before starting.
+
 ## Costs
 
 - GitHub: free. Transcribing a reel takes about 2 to 4 minutes of GitHub's free monthly allowance (2,000 minutes).

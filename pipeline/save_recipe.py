@@ -23,6 +23,9 @@ SOCIAL = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com", "facebook.co
           "twitter.com", "x.com", "pinterest.", "patreon.com", "amazon.", "amzn.", "linktr.ee",
           "spotify.com", "apple.com", "threads.net", "snapchat.com")
 VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm")
+NOT_A_RECIPE = "This doesn't seem to contain a recipe."
+INSTAGRAM_REFUSED = ("Instagram wouldn't let Jarvis download this reel. In Instagram tap Share → Download "
+                     "(or screen-record it), then share the video with “Send video to Jarvis”.")
 
 
 class Friendly(Exception):
@@ -38,7 +41,7 @@ ATTEMPT = (f'{os.environ["GITHUB_RUN_ID"]}-{os.environ.get("GITHUB_RUN_ATTEMPT",
            if os.environ.get("GITHUB_RUN_ID") else datastore.new_id())
 
 
-def start(recipe_id, url):
+def start(recipe_id, url, groups=None):
     def change(data):
         fields = {"status": "working", "sourceUrl": url or "", "error": None, "title": "Reading recipe…",
                   "attempt": ATTEMPT, "startedAt": datastore.now(), "finishedAt": None}
@@ -46,20 +49,26 @@ def start(recipe_id, url):
             if r["id"] == recipe_id:
                 r.update(fields)
                 return
-        data["recipes"].insert(0, {"id": recipe_id, "createdAt": datastore.now(), **fields})
+        new = {"id": recipe_id, "createdAt": datastore.now(), **fields}
+        if groups:
+            new["groups"] = list(groups)
+        data["recipes"].insert(0, new)
     return change
 
 
 def finish(recipe_id, fields):
     def change(data):
+        change.applied = False
         for r in data["recipes"]:
             if r["id"] == recipe_id:
                 if r.get("attempt") not in (None, ATTEMPT):
                     print("A newer attempt has started; leaving the recipe to it")
                     return
                 r.update(fields, finishedAt=datastore.now())
+                change.applied = True
                 return
         print("The recipe was removed while it was being read; not adding it back")
+    change.applied = False
     return change
 
 
@@ -157,15 +166,21 @@ def from_video_source(url, kind, workdir):
         if youtube:
             raise Friendly("YouTube wouldn't let Jarvis read this video right now. Try again later, "
                            "or screen-record it and send the video to Jarvis.")
-        raise Friendly("Instagram wouldn't let Jarvis download this reel. In Instagram tap Share → Download "
-                       "(or screen-record it), then share the video with “Send video to Jarvis”.")
+        raise Friendly(INSTAGRAM_REFUSED)
 
     images = media.frames(video) if video else []
     if not images and thumb_url:
         one = media.image_b64(thumb_url)
         images = [one] if one else []
     transcript = subs or (media.transcribe(video) if video else None)
-    recipe = claude_writer.write(kind, url, title=title, caption=caption, transcript=transcript, images=images)
+    try:
+        recipe = claude_writer.write(kind, url, title=title, caption=caption, transcript=transcript, images=images)
+    except claude_writer.NotARecipe:
+        # Only the caption to go on because the video wouldn't download: the recipe may well be in
+        # the video, so say so rather than call it "not a recipe".
+        if not video and not youtube and ("reel" in kind or "video" in kind):
+            raise Friendly(INSTAGRAM_REFUSED)
+        raise
     return recipe, thumbnail_jpeg(images_b64=images, image_url=thumb_url)
 
 
@@ -191,8 +206,10 @@ def kind_for(url):
 
 # ---------------------------------------------------------------- jobs
 
-def run_job(recipe_id, url=None, file_path=None, remove_after=None):
-    datastore.update("recipes.json", start(recipe_id, url), "Start reading a recipe")
+def run_job(recipe_id, url=None, file_path=None, remove_after=None, groups=None):
+    """Reads one recipe. Returns ("ready", None), ("failed", message), or ("dropped", None) when
+    the recipe was removed (or retried) in the app while it was being read."""
+    datastore.update("recipes.json", start(recipe_id, url, groups), "Start reading a recipe")
     workdir = tempfile.mkdtemp()
     try:
         if file_path:
@@ -205,15 +222,19 @@ def run_job(recipe_id, url=None, file_path=None, remove_after=None):
             rel = f"images/{recipe_id}.jpg"
             files[rel] = thumb
             fields["image"] = rel
-        datastore.update("recipes.json", finish(recipe_id, fields), f"Save recipe: {recipe['title']}",
+        done = finish(recipe_id, fields)
+        datastore.update("recipes.json", done, f"Save recipe: {recipe['title']}",
                          extra_paths_to_remove=[remove_after] if remove_after else (), files=files)
+        if not done.applied:
+            return "dropped", None
         print("Saved:", recipe["title"])
+        return "ready", None
     except Exception as exc:
         traceback.print_exc()
         if isinstance(exc, Friendly):
             message = str(exc)
         elif isinstance(exc, claude_writer.NotARecipe):
-            message = "This doesn't seem to contain a recipe."
+            message = NOT_A_RECIPE
         else:
             message = f"Something went wrong: {exc}"
         # A video that couldn't be read is kept (moved to failed/) rather than deleted.
@@ -224,6 +245,7 @@ def run_job(recipe_id, url=None, file_path=None, remove_after=None):
         datastore.update("recipes.json", finish(recipe_id, {"status": "failed", "error": message,
                                                             "title": "Couldn't read this recipe"}),
                          "Recipe failed", extra_paths_to_remove=[remove_after] if remove_after else (), files=files)
+        return "failed", message
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 

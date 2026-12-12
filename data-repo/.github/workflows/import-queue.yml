@@ -1,0 +1,80 @@
+name: Import Instagram saved posts
+
+# Works through data/instagram-import.json a few posts an hour. When nothing
+# is left to import it switches itself off (Actions → this workflow →
+# "Enable workflow" turns it back on), so it doesn't use GitHub minutes idling.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      how_many:
+        description: "How many posts to read this run"
+        required: false
+        default: "25"
+
+permissions:
+  contents: write
+  actions: write   # to switch this workflow off when the import is finished
+
+concurrency:
+  group: jarvis-instagram-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Anything to do?
+        id: check
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, datetime
+          try:
+              q = json.load(open("data/instagram-import.json"))
+          except FileNotFoundError:
+              q = {"items": []}
+          pending = any(i.get("status") in ("pending", "reading") for i in q["items"])
+          until = q.get("pausedUntil")
+          paused = bool(until) and datetime.datetime.fromisoformat(until.replace("Z", "+00:00")) > datetime.datetime.now(datetime.timezone.utc)
+          print("go=" + ("yes" if pending and not paused else "no"))
+          print("finished=" + ("no" if pending else "yes"))
+          PY
+      - name: Switch off (import finished)
+        if: steps.check.outputs.finished == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/import-queue.yml/disable"
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.go == 'yes'
+        with:
+          repository: ${{ vars.JARVIS_CODE_REPO || format('{0}/jarvis', github.repository_owner) }}
+          path: .jarvis-code
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.go == 'yes'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .jarvis-code/pipeline/requirements.txt
+      - name: Cache speech model
+        if: steps.check.outputs.go == 'yes'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-models-v1
+      - name: Install tools
+        if: steps.check.outputs.go == 'yes'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q -r .jarvis-code/pipeline/requirements.txt
+          pip install -q -U yt-dlp
+      - name: Import the next posts
+        if: steps.check.outputs.go == 'yes'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          IMPORT_BATCH: ${{ inputs.how_many || '25' }}
+          JARVIS_DATA_DIR: ${{ github.workspace }}
+          PYTHONPATH: ${{ github.workspace }}/.jarvis-code/pipeline
+        run: python .jarvis-code/pipeline/import_queue.py

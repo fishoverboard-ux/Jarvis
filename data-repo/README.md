@@ -7,6 +7,7 @@ them by hand.
 - `data/shopping.json`: shopping list
 - `data/recipes.json`: recipe book
 - `data/plan.json`: meal plan
+- `data/instagram-import.json`: Instagram saved posts waiting to be imported (if you started an import)
 - `images/`: recipe pictures
 - `inbox/`: videos sent from your iPhone, waiting to be turned into recipes
 
