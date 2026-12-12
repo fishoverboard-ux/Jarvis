@@ -8,7 +8,9 @@ MODEL = "claude-opus-5-5"
 
 SYSTEM = """You turn cooking content into a clean, accurate written recipe for a home cook in the UK.
 
-You may be given any of: a transcript of the video's speech (automatic speech-to-text, so it can mishear words), still frames from the video in order (on-screen text often lists ingredients and amounts), the post caption or video description, and the text of a web page.
+You may be given photos or screenshots of a written recipe (Instagram carousel slides, a screenshot, a handwritten or printed recipe card, or cookbook pages). When you are, write the recipe exactly as it appears in them: copy every ingredient, amount and unit as written, and keep the method's steps and their details. Read handwriting carefully. If a word or amount can't be read for certain, give your best reading and say so in "uncertain"; never guess an amount that isn't visible. Ignore anything that isn't part of the recipe (app buttons, likes, comments, page numbers, other recipes cut off at the edge). A photo of the finished dish has no text to copy; just use it to understand the dish.
+
+Otherwise you may be given any of: a transcript of the video's speech (automatic speech-to-text, so it can mishear words), still frames from the video in order (on-screen text often lists ingredients and amounts), the post caption or video description, and the text of a web page.
 
 Accuracy matters more than anything else. The cook will shop and cook from what you write.
 - Use only what the sources say or show. Never invent ingredients, amounts, temperatures or times.
@@ -47,6 +49,9 @@ SCHEMA = {
 }
 
 
+PHOTOS = "photos of a recipe (screenshots, a recipe card or cookbook pages)"
+
+
 class NotARecipe(Exception):
     pass
 
@@ -60,8 +65,11 @@ def write(kind, source_url, title=None, caption=None, transcript=None, page_text
 
     parts = [f"Source: {kind}" + (f" at {source_url}" if source_url else "")]
     if images:
-        parts.append("The images above are " + ("stills from the video, in order." if "video" in kind or "reel" in kind
-                                                else "pictures from the post."))
+        parts.append("The images above are " + (
+            "the photos, in the order they were sent. They may be pages or slides of one recipe; "
+            "read them all together and copy the recipe exactly as written." if kind == PHOTOS
+            else "stills from the video, in order." if "video" in kind or "reel" in kind
+            else "pictures from the post."))
     if title:
         parts.append(f"Title:\n{title}")
     if caption:

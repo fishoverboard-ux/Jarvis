@@ -113,6 +113,19 @@ def image_b64(url):
     return base64.standard_b64encode(open(dst, "rb").read()).decode()
 
 
+def photo_b64(path, max_side=1568):
+    """A photo on disk as a base64 JPEG no bigger than max_side pixels, for Claude to read."""
+    out = os.path.join(tempfile.mkdtemp(), "out.jpg")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-frames:v", "1",
+                    "-vf", f"scale='min({max_side},iw)':'min({max_side},ih)':force_original_aspect_ratio=decrease",
+                    "-q:v", "3", out, "-y"], check=False)
+    if not os.path.exists(out) or not os.path.getsize(out):
+        print("Couldn't open photo:", os.path.basename(path))
+        return None
+    with open(out, "rb") as fh:
+        return base64.standard_b64encode(fh.read()).decode()
+
+
 def has_audio(video):
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
                           "-of", "csv=p=0", video], capture_output=True, text=True)
