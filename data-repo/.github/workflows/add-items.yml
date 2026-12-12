@@ -10,9 +10,9 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: jarvis-shopping
-  cancel-in-progress: false
+# No concurrency group: GitHub keeps only one waiting run per group and cancels
+# the rest, which would drop quick Siri requests. Runs can overlap safely because
+# each save re-reads the list and retries if another run saved first.
 
 jobs:
   add:
