@@ -92,8 +92,23 @@ async function readFile(name) {
   if (res.status === 404) return { data: clone(DEFAULTS[name]), sha: null };
   if (!res.ok) throw new ApiError(res.status);
   const body = await res.json();
-  return { data: JSON.parse(decodeBase64(body.content)), sha: body.sha };
+  let text;
+  if (body.content) text = decodeBase64(body.content);
+  else {
+    // Over 1 MB GitHub leaves "content" empty, so fetch that exact version by its sha.
+    const blob = await api(`git/blobs/${body.sha}`, { headers: { Accept: 'application/vnd.github.raw' } });
+    if (!blob.ok) throw new ApiError(blob.status);
+    text = await blob.text();
+  }
+  try {
+    return { data: JSON.parse(text), sha: body.sha };
+  } catch {
+    throw new DataError(`Jarvis couldn't read ${FILES[name]} on GitHub (the file looks damaged).`);
+  }
 }
+
+// A problem with the saved data itself, not the connection.
+export class DataError extends Error {}
 
 async function writeFile(name, data, sha, message) {
   const res = await api(`contents/${FILES[name]}`, {
@@ -137,7 +152,7 @@ export async function testConnection() {
   throw err;
 }
 
-export async function startRecipeImport(url, id) {
+async function startRecipeImport(url, id) {
   const res = await api('actions/workflows/save-recipe.yml/dispatches', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -183,9 +198,11 @@ const REDUCERS = {
   // shopping
   addItems(d, op) {
     const have = new Set(d.items.filter((i) => !i.done).map((i) => shoppingKey(i.name)));
+    const ids = new Set(d.items.map((i) => i.id));
     op.items.forEach((it) => {
       const name = cleanItem(it.name);
-      if (!name || have.has(shoppingKey(name))) return;
+      // Skip an item already saved (a save retried after a lost reply) or already on the list.
+      if (!name || ids.has(it.id) || have.has(shoppingKey(name))) return;
       have.add(shoppingKey(name));
       d.items.push({ id: it.id, name, note: it.note || null, done: false, addedAt: op.at, doneAt: null });
     });
@@ -205,15 +222,30 @@ const REDUCERS = {
     const r = d.recipes.find((x) => x.id === op.recipe.id);
     if (r) Object.assign(r, op.recipe); else d.recipes.unshift(op.recipe);
   },
+  // Shows "reading…" for a link Jarvis has been asked to read. Skipped when the
+  // reader has already started or finished a newer attempt, so a placeholder
+  // saved late (after the phone was offline) never hides the finished recipe.
+  recipeStart(d, op) {
+    const r = d.recipes.find((x) => x.id === op.id);
+    if (r && r.status !== 'failed' && ((r.finishedAt || '') >= op.at || (r.startedAt || '') > op.at)) return;
+    const fields = { status: 'working', title: 'Reading recipe…', sourceUrl: op.url, error: null, startedAt: op.at };
+    if (r) Object.assign(r, fields); else d.recipes.unshift({ id: op.id, createdAt: op.at, ...fields });
+  },
+  // GitHub refused to start reading. Ignored if the reader did start (or finish) after all.
+  recipeFail(d, op) {
+    const r = d.recipes.find((x) => x.id === op.id);
+    if (!r || r.status !== 'working' || (r.finishedAt || '') >= op.at || (r.startedAt || '') > op.at) return;
+    Object.assign(r, { status: 'failed', title: 'Couldn\'t read this recipe', error: op.error });
+  },
   recipeDelete(d, op) { d.recipes = d.recipes.filter((r) => r.id !== op.id); },
   // plan
-  mealAdd(d, op) { d.meals.push(op.meal); },
+  mealAdd(d, op) { if (!d.meals.some((m) => m.id === op.meal.id)) d.meals.push(op.meal); },
   mealDelete(d, op) { d.meals = d.meals.filter((m) => m.id !== op.id); },
 };
 
 const FILE_OF = {
   addItems: 'shopping', toggleItem: 'shopping', renameItem: 'shopping', deleteItems: 'shopping',
-  recipeUpsert: 'recipes', recipeDelete: 'recipes',
+  recipeUpsert: 'recipes', recipeStart: 'recipes', recipeFail: 'recipes', recipeDelete: 'recipes',
   mealAdd: 'plan', mealDelete: 'plan',
 };
 
@@ -231,18 +263,73 @@ const notify = () => listeners.forEach((fn) => fn());
 
 let remote = JSON.parse(localStorage.getItem('jarvis.cache') || 'null') || clone(DEFAULTS);
 let queue = JSON.parse(localStorage.getItem('jarvis.queue') || '[]');
+// Placeholders queued by the previous version become guarded ones.
+queue = queue.map((op) => (op.type === 'recipeUpsert' && op.recipe?.status === 'working' && op.recipe.title === 'Reading recipe…'
+  ? { type: 'recipeStart', id: op.recipe.id, url: op.recipe.sourceUrl, at: op.recipe.startedAt || op.at, opId: op.opId } : op));
+// Links waiting to be sent to GitHub for reading. Kept on the phone so closing
+// Jarvis or losing signal never leaves a recipe that was never asked for.
+let toRead = JSON.parse(localStorage.getItem('jarvis.toRead') || '[]');
 export const status = { syncing: false, error: null, lastSync: null };
 
 function persist() {
-  localStorage.setItem('jarvis.cache', JSON.stringify(remote));
+  // The queue and links come first: they are the changes that can't be fetched again.
   localStorage.setItem('jarvis.queue', JSON.stringify(queue));
+  localStorage.setItem('jarvis.toRead', JSON.stringify(toRead));
+  try { localStorage.setItem('jarvis.cache', JSON.stringify(remote)); } catch { localStorage.removeItem('jarvis.cache'); /* full: the copy on GitHub is enough */ }
 }
 
 export function state(name) {
   return apply(remote[name] || DEFAULTS[name], queue.filter((op) => FILE_OF[op.type] === name));
 }
 
-export function pendingCount() { return queue.length; }
+export function pendingCount() { return queue.length + toRead.length; }
+export function linksWaiting() { return toRead.length; }
+
+// Ask GitHub to read some links. Each shows as "reading…" straight away.
+// Returns how many GitHub accepted now; the rest are retried until it answers.
+export async function readRecipes(jobs) {
+  const at = nowISO();
+  jobs.forEach(({ url, id }) => {
+    change({ type: 'recipeStart', id, url, at });
+    toRead = toRead.filter((j) => j.id !== id); // asked again: send it once, not twice
+    toRead.push({ url, id, at });
+  });
+  persist();
+  return sendLinks();
+}
+
+let sending = null;
+let linkError = null; // why links are still waiting, shown in the save status
+function sendLinks() {
+  if (!sending) sending = sendLinksNow().finally(() => { sending = null; });
+  return sending;
+}
+
+async function sendLinksNow() {
+  let started = 0;
+  while (toRead.length && isConfigured()) {
+    const job = toRead[0];
+    try {
+      await startRecipeImport(job.url, job.id);
+      started++;
+    } catch (err) {
+      // No answer (offline, or the reply was lost), GitHub busy, or a token problem
+      // that a new token fixes: keep it and try again later. If GitHub did start
+      // it, the second run just reads the same link again.
+      if (!(err instanceof ApiError) || err.status >= 500 || [401, 403, 429].includes(err.status)) {
+        linkError = err.status === 403 ? 'GitHub won\'t start reading recipes. Check your token has Actions: Read and write.'
+          : err instanceof ApiError ? err.message : null;
+        break;
+      }
+      change({ type: 'recipeFail', id: job.id, error: err.message, at: nowISO() });
+    }
+    linkError = null;
+    toRead = toRead.filter((j) => j !== job);
+    persist();
+    notify();
+  }
+  return started;
+}
 
 export function change(op) {
   op.opId = newId();
@@ -275,27 +362,35 @@ export function sync() {
   return running;
 }
 
+// Each file is saved on its own, so a problem with one (say, the recipe book)
+// never stops the shopping list or meal plan from saving.
 async function syncOnce() {
+  let firstError = null;
   for (const name of Object.keys(FILES)) {
-    const ops = queue.filter((op) => FILE_OF[op.type] === name);
-    for (let attempt = 0; ; attempt++) {
-      const { data, sha } = await readFile(name);
-      if (!ops.length) { remote[name] = data; break; }
-      const updated = apply(data, ops);
-      try {
-        await writeFile(name, updated, sha, MESSAGES[name]);
-        remote[name] = updated;
-        const done = new Set(ops.map((o) => o.opId));
-        queue = queue.filter((o) => !done.has(o.opId));
-        break;
-      } catch (err) {
-        if ((err.status === 409 || err.status === 422) && attempt < 5) continue; // someone else saved first
-        throw err;
-      }
-    }
-    persist();
-    notify();
+    try { await syncFile(name); } catch (err) { firstError = firstError || err; }
   }
+  if (firstError) throw firstError;
+}
+
+async function syncFile(name) {
+  const ops = queue.filter((op) => FILE_OF[op.type] === name);
+  for (let attempt = 0; ; attempt++) {
+    const { data, sha } = await readFile(name);
+    if (!ops.length) { remote[name] = data; break; }
+    const updated = apply(data, ops);
+    try {
+      await writeFile(name, updated, sha, MESSAGES[name]);
+      remote[name] = updated;
+      const done = new Set(ops.map((o) => o.opId));
+      queue = queue.filter((o) => !done.has(o.opId));
+      break;
+    } catch (err) {
+      if ((err.status === 409 || err.status === 422) && attempt < 5) continue; // someone else saved first
+      throw err;
+    }
+  }
+  persist();
+  notify();
 }
 
 async function runSync() {
@@ -304,19 +399,21 @@ async function runSync() {
   try {
     do {
       again = false;
-      await syncOnce();
+      try { await syncOnce(); } finally { await sendLinks(); } // links go even if a file won't save
     } while (again);
-    status.error = null;
+    status.error = linkError;
     status.lastSync = new Date();
   } catch (err) {
     again = false;
-    status.error = err instanceof ApiError ? err.message
+    status.error = err instanceof ApiError || err instanceof DataError ? err.message
       : err.name === 'AbortError' || /too long/.test(err.message) ? 'GitHub is slow to answer. Jarvis will keep trying.'
-      : 'Offline. Changes will save when you\'re back online.';
+      : navigator.onLine === false || err instanceof TypeError ? 'Offline. Changes will save when you\'re back online.'
+      : `Couldn't save: ${err.message}. Jarvis will keep trying.`;
     scheduleSync(15000);
   } finally {
     status.syncing = false;
     running = null;
+    if (again) { again = false; scheduleSync(0); } // something changed while we were finishing
     persist();
     notify();
   }

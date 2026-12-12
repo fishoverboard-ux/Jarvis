@@ -1,5 +1,6 @@
-import * as store from './store.js';
-import * as crew from './crew.js';
+// Versioned with index.html and sw.js, so a phone never mixes files from two releases.
+import * as store from './store.js?v=5';
+import * as crew from './crew.js?v=5';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -85,7 +86,23 @@ const MEALS = ['Breakfast', 'Lunch', 'Dinner'];
 
 // ---------------------------------------------------------------- render
 
+// Redrawing replaces the page, so keep anything half-typed (and where the cursor was).
 function render() {
+  const drafts = [...main.querySelectorAll('input[name], textarea[name]')]
+    .filter((el) => el.type !== 'checkbox' && el.value !== el.defaultValue)
+    .map((el) => ({ form: el.form?.dataset.action, name: el.name, value: el.value }));
+  const active = document.activeElement;
+  const focused = main.contains(active) && active.name ? { form: active.form?.dataset.action, name: active.name, start: active.selectionStart, end: active.selectionEnd } : null;
+  drawPage();
+  const find = (d) => main.querySelector(`form[data-action="${d.form}"] [name="${d.name}"]`);
+  drafts.forEach((d) => { const el = find(d); if (el) el.value = d.value; });
+  if (focused) {
+    const el = find(focused);
+    if (el) { el.focus(); try { el.setSelectionRange(focused.start, focused.end); } catch { /* not a text box */ } }
+  }
+}
+
+function drawPage() {
   const { page, id } = route();
   document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === (page === 'recipe' ? 'recipes' : page)));
   if (!store.isConfigured() && page !== 'settings') return renderWelcome();
@@ -136,11 +153,11 @@ function renderShopping() {
   const got = items.filter((i) => i.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
   const row = (i) => {
     const kind = crew.exactFriend(i.name);
-    return `<li class="item ${i.done ? 'done' : ''}" data-action="toggle" data-id="${i.id}">
+    return `<li class="item ${i.done ? 'done' : ''}" data-action="toggle" data-id="${esc(i.id)}">
       <span class="check"></span><span class="label">${esc(i.name)}${i.note ? `<small>for ${esc(i.note)}</small>` : ''}</span>
       ${kind ? crew.friend(kind, i.done ? 'cheer' : 'happy', 'friend mini') : ''}
-      <button class="icon del edit" data-action="edit-item" data-id="${i.id}" aria-label="Edit ${esc(i.name)}">✎\uFE0E</button>
-      <button class="icon del" data-action="delete-item" data-id="${i.id}" aria-label="Remove ${esc(i.name)}">✕</button></li>`;
+      <button class="icon del edit" data-action="edit-item" data-id="${esc(i.id)}" aria-label="Edit ${esc(i.name)}">✎\uFE0E</button>
+      <button class="icon del" data-action="delete-item" data-id="${esc(i.id)}" aria-label="Remove ${esc(i.name)}">✕</button></li>`;
   };
   main.innerHTML = `${header('Shopping', `<button class="icon" data-action="share-list" aria-label="Share">⇪</button>`)}
     <div class="world">${islandFor(items)}</div>
@@ -167,11 +184,11 @@ function recipeCard(r) {
     : r.status === 'failed' ? '<span class="badge failed">Couldn\'t read this</span>'
     : esc([(r.ingredients || []).filter((x) => !isHeading(x)).length + ' ingredients', r.totalTime].filter(Boolean).join(' · '));
   const img = r.image || r.imageUrl || '';
-  return `<li class="rcard" data-action="open-recipe" data-id="${r.id}">
+  return `<li class="rcard" data-action="open-recipe" data-id="${esc(r.id)}">
     <div class="art ${img ? 'photo' : ''} k-${kind}" ${img ? `data-image="${esc(img)}"` : ''}>
       ${crew.friend(kind, busy ? 'sleep' : 'happy', img ? 'friend badge-friend' : 'friend')}
       ${busy ? '<span class="bubble">reading…</span>' : ''}
-      ${r.status === 'working' || r.status === 'failed' ? '' : `<button class="heart ${fav ? 'on' : ''}" data-action="favourite" data-id="${r.id}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}" aria-pressed="${fav}">${fav ? '♥\uFE0E' : '♡\uFE0E'}</button>`}
+      ${r.status === 'working' || r.status === 'failed' ? '' : `<button class="heart ${fav ? 'on' : ''}" data-action="favourite" data-id="${esc(r.id)}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}" aria-pressed="${fav}">${fav ? '♥\uFE0E' : '♡\uFE0E'}</button>`}
     </div>
     <div class="txt"><strong>${esc(r.title || 'Recipe')}</strong><small>${sub}</small></div>
   </li>`;
@@ -218,18 +235,18 @@ function renderRecipe(id) {
       ? '<h1>This seems to be stuck</h1><p>Jarvis has been reading this for over half an hour, so something probably went wrong. You can try again or remove it.</p>'
       : `<div class="center">${crew.friend('pip', 'sleep', 'friend big')}</div><h1>Reading the recipe…</h1><p>Jarvis is watching, listening and writing it up. This usually takes 2 to 4 minutes. You can leave this page.</p>`}
       <p class="muted">${esc(r.sourceUrl)}</p>
-      <div class="buttons">${stuck && r.sourceUrl ? `<button class="primary" data-action="retry-recipe" data-id="${r.id}">Try again</button>` : ''}<button class="danger" data-action="delete-recipe" data-id="${r.id}">Remove</button></div></section>`;
+      <div class="buttons">${stuck && r.sourceUrl ? `<button class="primary" data-action="retry-recipe" data-id="${esc(r.id)}">Try again</button>` : ''}<button class="danger" data-action="delete-recipe" data-id="${esc(r.id)}">Remove</button></div></section>`;
     return;
   }
   if (r.status === 'failed') {
     main.innerHTML = `${back}<section class="card"><h1>Couldn't read this recipe</h1><p>${esc(r.error || '')}</p><p class="muted">${esc(r.sourceUrl)}</p>
-      <div class="buttons">${r.sourceUrl ? `<button class="primary" data-action="retry-recipe" data-id="${r.id}">Try again</button>` : ''}<button class="danger" data-action="delete-recipe" data-id="${r.id}">Remove</button></div></section>`;
+      <div class="buttons">${r.sourceUrl ? `<button class="primary" data-action="retry-recipe" data-id="${esc(r.id)}">Try again</button>` : ''}<button class="danger" data-action="delete-recipe" data-id="${esc(r.id)}">Remove</button></div></section>`;
     return;
   }
   const ingredients = (r.ingredients || []).map((x) => isHeading(x) ? `<li class="heading">${esc(x)}</li>` : `<li>${esc(x)}</li>`).join('');
   const steps = (r.steps || []).map((x) => isHeading(x) ? `<li class="heading">${esc(x)}</li>` : `<li class="step">${esc(x)}</li>`).join('');
   let host = '';
-  try { host = r.sourceUrl ? new URL(r.sourceUrl).hostname.replace('www.', '') : ''; } catch {}
+  try { const u = new URL(r.sourceUrl || ''); if (/^https?:$/.test(u.protocol)) host = u.hostname.replace('www.', ''); } catch {}
   main.innerHTML = `${back}
     <article class="recipe-page">
       ${r.image || r.imageUrl ? `<div class="hero" data-image="${esc(r.image || r.imageUrl)}"></div>` : ''}
@@ -239,10 +256,10 @@ function renderRecipe(id) {
       <p class="meta">${[r.servings && `Serves ${esc(r.servings)}`, r.totalTime && esc(r.totalTime)].filter(Boolean).join(' · ')}
         ${host ? ` · <a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${esc(host)}</a>` : ''}</p>
       <div class="buttons noprint">
-        <button class="primary" data-action="shop-recipe" data-id="${r.id}" ${(r.ingredients || []).length ? '' : 'disabled'}>Add ingredients to list</button>
-        <button data-action="plan-recipe" data-id="${r.id}">Add to meal plan</button>
-        <button class="heartbtn ${groupsOf(r).includes(FAVOURITES) ? 'on' : ''}" data-action="favourite" data-id="${r.id}" aria-pressed="${groupsOf(r).includes(FAVOURITES)}">${groupsOf(r).includes(FAVOURITES) ? '♥\uFE0E Favourite' : '♡\uFE0E Favourite'}</button>
-        <button data-action="groups" data-id="${r.id}">Groups</button>
+        <button class="primary" data-action="shop-recipe" data-id="${esc(r.id)}" ${(r.ingredients || []).length ? '' : 'disabled'}>Add ingredients to list</button>
+        <button data-action="plan-recipe" data-id="${esc(r.id)}">Add to meal plan</button>
+        <button class="heartbtn ${groupsOf(r).includes(FAVOURITES) ? 'on' : ''}" data-action="favourite" data-id="${esc(r.id)}" aria-pressed="${groupsOf(r).includes(FAVOURITES)}">${groupsOf(r).includes(FAVOURITES) ? '♥\uFE0E Favourite' : '♡\uFE0E Favourite'}</button>
+        <button data-action="groups" data-id="${esc(r.id)}">Groups</button>
       </div>
       ${(r.uncertain || []).length ? `<div class="warn noprint"><strong>Worth checking</strong><ul>${r.uncertain.map((u) => `<li>${esc(u)}</li>`).join('')}</ul></div>` : ''}
       <div class="columns">
@@ -252,8 +269,8 @@ function renderRecipe(id) {
       ${r.notes ? `<section><h2>Notes</h2><p class="notes">${esc(r.notes)}</p></section>` : ''}
       <div class="buttons noprint">
         <button data-action="print-recipe">Print or save PDF</button>
-        <button data-action="edit-recipe" data-id="${r.id}">Edit</button>
-        <button class="danger" data-action="delete-recipe" data-id="${r.id}">Delete</button>
+        <button data-action="edit-recipe" data-id="${esc(r.id)}">Edit</button>
+        <button class="danger" data-action="delete-recipe" data-id="${esc(r.id)}">Delete</button>
       </div>
     </article>`;
   loadImages();
@@ -271,7 +288,7 @@ function renderPlan() {
   const thisWeek = dateKey(weekStart) === dateKey(mondayOf(new Date()));
   const title = thisWeek ? 'This week' : `w/c ${weekStart.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
   const weekKeys = new Set(days.map(dateKey));
-  const weekRecipes = [...new Set(meals.filter((m) => weekKeys.has(m.date) && m.recipeId).map((m) => m.recipeId))];
+  const weekRecipes = meals.filter((m) => weekKeys.has(m.date) && m.recipeId && recipes.some((r) => r.id === m.recipeId));
   main.innerHTML = `${header(title, `<button class="icon" data-action="week" data-step="-1" aria-label="Previous week">‹</button>${thisWeek ? '' : '<button class="small" data-action="week" data-step="0">Today</button>'}<button class="icon" data-action="week" data-step="1" aria-label="Next week">›</button>`)}
     ${weekRecipes.length ? `<div class="buttons"><button class="primary" data-action="shop-week">Shop for this week's meals</button></div>` : ''}
     ${days.map((d) => {
@@ -285,8 +302,8 @@ function renderPlan() {
         <ul class="list">${dayMeals.map((m) => {
           const r = m.recipeId && recipes.find((x) => x.id === m.recipeId);
           return `<li class="meal"><span class="mealtype">${esc(m.meal)}</span>
-            <span class="label" ${r ? `data-action="open-recipe" data-id="${r.id}"` : ''}>${esc(r ? r.title : m.title || 'Meal')}</span>
-            <button class="icon del" data-action="delete-meal" data-id="${m.id}" aria-label="Remove">✕</button></li>`;
+            <span class="label" ${r ? `data-action="open-recipe" data-id="${esc(r.id)}"` : ''}>${esc(r ? r.title : m.title || 'Meal')}</span>
+            <button class="icon del" data-action="delete-meal" data-id="${esc(m.id)}" aria-label="Remove">✕</button></li>`;
         }).join('')}
         <li><button class="link" data-action="add-meal" data-date="${key}">+ Add meal</button></li></ul>
       </section>`;
@@ -300,8 +317,8 @@ function renderSettings() {
   const base = `https://api.github.com/repos/${s.owner || 'YOUR-USERNAME'}/${s.repo || 'jarvis-data'}`;
   main.innerHTML = `${header('Settings')}
     <form class="card form" data-action="save-settings">
-      <label>GitHub username<input name="owner" value="${esc(s.owner)}" autocapitalize="off" autocomplete="off"></label>
-      <label>Data repo<input name="repo" value="${esc(s.repo)}" autocapitalize="off" autocomplete="off"></label>
+      <label>GitHub username<input name="owner" value="${esc(s.owner)}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></label>
+      <label>Data repo<input name="repo" value="${esc(s.repo)}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></label>
       <label>GitHub token<input name="token" type="password" value="${esc(s.token)}" placeholder="github_pat_…" autocomplete="off"></label>
       <button class="primary">Save and connect</button>
       <p class="muted">Your token is kept only on this phone. The setup guide explains how to make one.</p>
@@ -340,9 +357,9 @@ function groupsSheet(id) {
   const names = [...new Set([...allGroups(), ...mine])];
   openSheet(`<h2>Groups</h2>
     <p class="muted">Pick the groups for “${esc(r.title)}”, or make a new one.</p>
-    <ul class="list">${names.map((g) => `<li class="item ${mine.includes(g) ? 'chosen' : ''}" data-action="group-toggle" data-id="${r.id}" data-group="${esc(g)}">
+    <ul class="list">${names.map((g) => `<li class="item ${mine.includes(g) ? 'chosen' : ''}" data-action="group-toggle" data-id="${esc(r.id)}" data-group="${esc(g)}">
       <span class="check"></span><span class="label">${g === FAVOURITES ? '♥\uFE0E Favourites' : esc(g)}</span></li>`).join('')}</ul>
-    <form class="add newgroup" data-action="group-new" data-id="${r.id}"><input name="name" placeholder="New group, e.g. Easy dinners" maxlength="40" autocomplete="off" enterkeyhint="done" data-noautofocus="1"><button class="primary">Add</button></form>
+    <form class="add newgroup" data-action="group-new" data-id="${esc(r.id)}"><input name="name" placeholder="New group, e.g. Easy dinners" maxlength="40" autocomplete="off" enterkeyhint="done" data-noautofocus="1"><button class="primary">Add</button></form>
     <button class="wide" data-action="close-sheet">Done</button>`);
 }
 
@@ -351,7 +368,7 @@ function itemSheet(id) {
   const item = store.state('shopping').items.find((i) => i.id === id);
   if (!item) return;
   openSheet(`<h2>Edit item</h2>
-    <form class="form" data-action="item-save" data-id="${item.id}">
+    <form class="form" data-action="item-save" data-id="${esc(item.id)}">
       <label>Item<input name="item" value="${esc(item.name)}" data-noautofocus="1" maxlength="80" autocomplete="off" enterkeyhint="done"></label>
       <button class="primary">Save</button>
     </form>
@@ -378,6 +395,7 @@ function ingredientSheet(title, lines) {
 }
 function drawPicker(title) {
   const p = pickerState;
+  const scroll = sheetRoot.querySelector('.panel')?.scrollTop || 0;
   const many = new Set(p.lines.map((l) => l.note)).size > 1;
   openSheet(`<h2>${esc(title)}</h2>
     <label class="toggle"><input type="checkbox" data-action="toggle-amounts" ${p.amounts ? 'checked' : ''} data-noautofocus="1"> Include amounts (e.g. 200g)</label>
@@ -385,13 +403,15 @@ function drawPicker(title) {
     <ul class="list picker">${p.lines.map((l, i) => `<li class="item ${p.chosen.has(i) ? 'chosen' : ''}" data-action="pick" data-index="${i}">
       <span class="check"></span><span class="label">${esc(p.amounts ? l.text : shoppingName(l.text))}${many ? `<small>${esc(l.note)}</small>` : ''}</span></li>`).join('')}</ul>
     <button class="primary wide" data-action="add-picked" ${p.chosen.size ? '' : 'disabled'}>Add ${p.chosen.size} to shopping list</button>`);
+  const panel = sheetRoot.querySelector('.panel');
+  if (panel) panel.scrollTop = scroll;
   pickerState.title = title;
 }
 
 function planSheet(recipeId) {
   const today = dateKey(new Date());
   openSheet(`<h2>Add to meal plan</h2>
-    <form class="form" data-action="plan-save" data-id="${recipeId}">
+    <form class="form" data-action="plan-save" data-id="${esc(recipeId)}">
       <label>Day<input type="date" name="date" value="${today}" data-noautofocus="1"></label>
       <label>Meal<select name="meal">${MEALS.map((m) => `<option ${m === 'Dinner' ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
       <button class="primary">Add</button>
@@ -408,12 +428,12 @@ function addMealSheet(date) {
       <button>Add</button>
     </form>
     <h3>Or pick a recipe</h3>
-    <ul class="list">${recipes.map((r) => `<li class="pickrecipe" data-action="meal-recipe" data-date="${date}" data-id="${r.id}">${esc(r.title)}</li>`).join('') || '<li class="muted">Save some recipes first.</li>'}</ul>`);
+    <ul class="list">${recipes.map((r) => `<li class="pickrecipe" data-action="meal-recipe" data-date="${date}" data-id="${esc(r.id)}">${esc(r.title)}</li>`).join('') || '<li class="muted">Save some recipes first.</li>'}</ul>`);
 }
 
 function editSheet(r) {
   openSheet(`<h2>${r ? 'Edit recipe' : 'New recipe'}</h2>
-    <form class="form" data-action="save-recipe" data-id="${r ? r.id : ''}">
+    <form class="form" data-action="save-recipe" data-id="${r ? esc(r.id) : ''}">
       <label>Name<input name="title" value="${esc(r?.title)}" data-noautofocus="1"></label>
       <label>Serves<input name="servings" value="${esc(r?.servings)}"></label>
       <label>Time<input name="totalTime" value="${esc(r?.totalTime)}"></label>
@@ -430,25 +450,14 @@ function editSheet(r) {
 // The same link pattern the recipe reader uses.
 const findLinks = (text) => [...new Set(String(text || '').match(/https?:\/\/[^\s"'<>)\]]+/g) || [])];
 
-// Starts reading one or more links. Each gets a "reading" placeholder first,
-// saved before GitHub is asked to start, so the reader can fill it in.
+// Starts reading one or more links. Each shows as "reading" straight away; the
+// request to GitHub is kept on the phone until GitHub has it.
 async function importLinks(urls, existingId) {
-  const jobs = urls.map((url, i) => ({ url, id: (i === 0 && existingId) || store.newId(), isNew: !(i === 0 && existingId) }));
-  jobs.forEach(({ url, id, isNew }) => store.change({ type: 'recipeUpsert', recipe: {
-    id, status: 'working', title: 'Reading recipe…', sourceUrl: url, error: null, startedAt: store.nowISO(),
-    ...(isNew ? { createdAt: store.nowISO() } : {}),
-  } }));
-  await store.sync();
-  let started = 0;
-  for (const { url, id } of jobs) {
-    try {
-      await store.startRecipeImport(url, id);
-      started++;
-    } catch (err) {
-      store.change({ type: 'recipeUpsert', recipe: { id, status: 'failed', title: 'Couldn\'t read this recipe', error: err.message } });
-    }
-  }
-  if (started) toast(started === 1 ? 'Jarvis is reading the recipe…' : `Jarvis is reading ${started} recipes…`);
+  const jobs = urls.map((url, i) => ({ url, id: (i === 0 && existingId) || store.newId() }));
+  store.readRecipes(jobs).then((started) => {
+    if (started) toast(started === 1 ? 'Jarvis is reading the recipe…' : `Jarvis is reading ${started} recipes…`);
+    else if (store.linksWaiting()) toast('Jarvis will ask GitHub to read it as soon as it can.');
+  });
   return jobs;
 }
 
@@ -527,15 +536,16 @@ const actions = {
   },
   'shop-week'() {
     const keys = new Set([...Array(7)].map((_, i) => { const d = new Date(weekStart); d.setDate(d.getDate() + i); return dateKey(d); }));
-    const ids = [...new Set(store.state('plan').meals.filter((m) => keys.has(m.date) && m.recipeId).map((m) => m.recipeId))];
-    const lines = ids.map(findRecipe).filter(Boolean).flatMap((r) => (r.ingredients || []).map((text) => ({ text, note: r.title })));
+    // One set of ingredients per planned meal, so a dinner planned twice is shopped for twice.
+    const planned = store.state('plan').meals.filter((m) => keys.has(m.date) && m.recipeId).map((m) => findRecipe(m.recipeId)).filter(Boolean);
+    const lines = planned.flatMap((r) => (r.ingredients || []).map((text) => ({ text, note: r.title })));
     ingredientSheet('This week\'s shop', lines);
   },
   'add-meal'(el) { addMealSheet(el.dataset.date); },
   'delete-meal'(el, e) { e.stopPropagation(); store.change({ type: 'mealDelete', id: el.dataset.id }); },
   'meal-recipe'(el) {
     const meal = sheetRoot.querySelector('select[name=meal]').value;
-    store.change({ type: 'mealAdd', meal: { id: store.newId(), date: el.dataset.date, meal, recipeId: el.dataset.id, title: null } });
+    store.change({ type: 'mealAdd', meal: { id: store.newId(), date: el.dataset.date, meal, recipeId: el.dataset.id, title: findRecipe(el.dataset.id)?.title || null } });
     closeSheet();
   },
   'close-sheet'() { closeSheet(); },
@@ -547,10 +557,21 @@ const actions = {
   'toggle-amounts'(el) { pickerState.amounts = el.checked; drawPicker(pickerState.title); },
   'add-picked'() {
     const p = pickerState;
-    const items = p.lines.filter((_, i) => p.chosen.has(i)).map((l) => ({ id: store.newId(), name: p.amounts ? l.text : shoppingName(l.text), note: l.note }));
+    // The same line from two meals (say "2 eggs" twice) becomes one item marked ×2.
+    const merged = new Map();
+    p.lines.filter((_, i) => p.chosen.has(i)).forEach((l) => {
+      const name = p.amounts ? l.text : shoppingName(l.text);
+      const key = store.cleanItem(name).toLowerCase();
+      const m = merged.get(key);
+      if (m) { m.count++; if (!m.notes.includes(l.note)) m.notes.push(l.note); } else merged.set(key, { name, count: 1, notes: [l.note] });
+    });
+    const onList = new Set(store.state('shopping').items.filter((i) => !i.done).map((i) => i.name.trim().toLowerCase()));
+    const items = [...merged.values()].map((m) => ({ id: store.newId(), name: p.amounts && m.count > 1 ? `${m.name} (×${m.count})` : m.name, note: m.notes.join(', ') }));
+    const fresh = items.filter((i) => !onList.has(store.cleanItem(i.name).toLowerCase()));
     store.change({ type: 'addItems', items });
     closeSheet();
-    toast(`Added ${items.length} to your shopping list`);
+    const skipped = items.length - fresh.length;
+    toast(`Added ${fresh.length} to your shopping list${skipped ? ` (${skipped} already on it)` : ''}`);
   },
   copy(el) { copy(el.dataset.text, 'Copied'); },
   async 'paste-links'() {
@@ -580,18 +601,20 @@ const forms = {
     const item = store.state('shopping').items.find((i) => i.id === form.dataset.id);
     const name = store.cleanItem(form.item.value);
     if (!name) { toast('Type a name, or remove the item with ✕'); return; }
-    const same = item && store.state('shopping').items.find((i) => i.id !== item.id && !i.done && i.name.toLowerCase() === name.toLowerCase());
     if (!item) { toast('That item was removed'); closeSheet(); return; }
-    if (same) { store.change({ type: 'deleteItems', ids: [item.id] }); toast(`${name} is already on your list`); } // merge duplicates
-    else if (name !== item.name) store.change({ type: 'renameItem', id: item.id, name });
+    if (name === item.name) { closeSheet(); return; } // nothing changed
+    // Renaming a to-buy item onto another one on the list merges them, unless that would lose its "for …" note.
+    const same = !item.done && store.state('shopping').items.find((i) => i.id !== item.id && !i.done && i.name.toLowerCase() === name.toLowerCase());
+    if (same && (!item.note || item.note === same.note)) { store.change({ type: 'deleteItems', ids: [item.id] }); toast(`${name} is already on your list`); }
+    else store.change({ type: 'renameItem', id: item.id, name });
     closeSheet();
   },
   'add-item'(form) {
     const names = store.splitItems(form.item.value);
     if (!names.length) return;
-    store.change({ type: 'addItems', items: names.map((name) => ({ id: store.newId(), name })) });
     form.item.value = '';
-    form.item.focus();
+    store.change({ type: 'addItems', items: names.map((name) => ({ id: store.newId(), name })) });
+    $('form.add input[name=item]')?.focus(); // the list was redrawn, so focus the new box
   },
   'import-link'(form) {
     const urls = findLinks(form.url.value);
@@ -613,7 +636,7 @@ const forms = {
     }
   },
   'plan-save'(form) {
-    store.change({ type: 'mealAdd', meal: { id: store.newId(), date: form.date.value, meal: form.meal.value, recipeId: form.dataset.id, title: null } });
+    store.change({ type: 'mealAdd', meal: { id: store.newId(), date: form.date.value, meal: form.meal.value, recipeId: form.dataset.id, title: findRecipe(form.dataset.id)?.title || null } });
     closeSheet();
     toast('Added to your meal plan');
   },
@@ -685,8 +708,12 @@ setInterval(() => {
     stuckIds = nowStuck;
     if (['recipes', 'recipe'].includes(route().page)) render();
   }
-  if (!document.hidden && store.state('recipes').recipes.some((r) => r.status === 'working' && !isStuck(r))) store.sync();
+  // Check often while a recipe is being read, and every minute otherwise, so
+  // things added by Siri or the Share menu show up without reopening Jarvis.
+  ticks++;
+  if (!document.hidden && (ticks % 4 === 0 || store.state('recipes').recipes.some((r) => r.status === 'working' && !isStuck(r)))) store.sync();
 }, 15000);
+let ticks = 0;
 
 // Links shared into Jarvis: index.html?url=…
 const shared = new URLSearchParams(location.search).get('url');
