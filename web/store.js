@@ -185,17 +185,19 @@ async function apiJSON(path, method, body) {
 
 // Uploads the photos of one recipe as a single commit to inbox/photos-<id>/,
 // which starts one "Save recipe" run that reads them all together.
-export async function sendPhotos(id, blobs, onProgress = () => {}) {
+export class Cancelled extends Error {}
+
+export async function sendPhotos(id, blobs, { isCancelled = () => false } = {}) {
   if (!isConfigured()) throw new Error('Jarvis isn\'t connected to GitHub yet. Check Settings.');
   const folder = `inbox/photos-${id}`;
   const tree = [];
   for (let i = 0; i < blobs.length; i++) {
-    onProgress(i, blobs.length);
+    if (isCancelled()) throw new Cancelled();
     const { sha } = await apiJSON('git/blobs', 'POST', { content: await blobToBase64(blobs[i]), encoding: 'base64' });
     tree.push({ path: `${folder}/${String(i + 1).padStart(2, '0')}.jpg`, mode: '100644', type: 'blob', sha });
   }
-  onProgress(blobs.length, blobs.length);
   for (let attempt = 0; ; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 500 * attempt));
     const refRes = await api('git/ref/heads/main');
     if (!refRes.ok) throw new ApiError(refRes.status);
     const parent = (await refRes.json()).object.sha;
@@ -206,6 +208,7 @@ export async function sendPhotos(id, blobs, onProgress = () => {}) {
     const commit = await apiJSON('git/commits', 'POST', {
       message: `Photos for a recipe (${blobs.length})`, tree: newTree.sha, parents: [parent],
     });
+    if (isCancelled()) throw new Cancelled(); // removed while sending: don't start reading it
     try {
       await apiJSON('git/refs/heads/main', 'PATCH', { sha: commit.sha, force: false });
       return;
@@ -283,7 +286,8 @@ const REDUCERS = {
   // saved late (after the phone was offline) never hides the finished recipe.
   recipeStart(d, op) {
     const r = d.recipes.find((x) => x.id === op.id);
-    if (r && r.status !== 'failed' && ((r.finishedAt || '') >= op.at || (r.startedAt || '') > op.at)) return;
+    // (A failed photo recipe is never read again, so a late placeholder must not revive it.)
+    if (r && (r.status !== 'failed' || r.source === 'photos') && ((r.finishedAt || '') >= op.at || (r.startedAt || '') > op.at)) return;
     const fields = { status: 'working', title: 'Reading recipe…', sourceUrl: op.url, error: null, startedAt: op.at };
     if (op.source) fields.source = op.source;
     if (r) Object.assign(r, fields); else d.recipes.unshift({ id: op.id, createdAt: op.at, ...fields });

@@ -206,11 +206,11 @@ def kind_for(url):
 # ---------------------------------------------------------------- jobs
 
 def run_job(recipe_id, url=None, file_path=None, photo_paths=None, remove_after=None):
-    datastore.update("recipes.json", start(recipe_id, url, "photos" if photo_paths else None),
+    datastore.update("recipes.json", start(recipe_id, url, "photos" if photo_paths is not None else None),
                      "Start reading a recipe")
     workdir = tempfile.mkdtemp()
     try:
-        if photo_paths:
+        if photo_paths is not None:
             recipe, thumb = from_photos(photo_paths)
         elif file_path:
             recipe, thumb = from_video_file(file_path)
@@ -233,13 +233,13 @@ def run_job(recipe_id, url=None, file_path=None, photo_paths=None, remove_after=
             message = "This doesn't seem to contain a recipe."
         else:
             message = f"Something went wrong: {exc}"
-        if photo_paths:
+        if photo_paths is not None:
             message += " To try again, remove this and send the photos again."
         # A video or photos that couldn't be read are kept (moved to failed/) rather than deleted.
         files = {}
         if remove_after:
-            for path in photo_paths or [file_path]:
-                rel = os.path.basename(remove_after) + "/" + os.path.basename(path) if photo_paths \
+            for path in photo_paths if photo_paths is not None else [file_path]:
+                rel = os.path.basename(remove_after) + "/" + os.path.basename(path) if photo_paths is not None \
                     else os.path.basename(remove_after)
                 with open(path, "rb") as fh:
                     files["failed/" + rel] = fh.read()
@@ -269,9 +269,8 @@ def main():
         for folder in folders:
             if not os.path.isdir(folder):  # already read by an earlier run
                 continue
+            # (A folder with no photos in it still runs, so it fails cleanly instead of sitting there.)
             photos = sorted(p for p in glob.glob(os.path.join(folder, "*")) if p.lower().endswith(PHOTO_EXT))
-            if not photos:
-                continue
             local = tempfile.mkdtemp()
             copies = []
             for p in photos:  # the data checkout gets reset while saving

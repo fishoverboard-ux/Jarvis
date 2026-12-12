@@ -470,6 +470,11 @@ async function importLinks(urls, existingId) {
 
 const MAX_PHOTOS = 20;
 const sendingPhotos = new Set(); // recipe ids whose photos are still going up
+const cancelledPhotos = new Set(); // removed while their photos were going up
+// Also kept on the phone, so if iOS closes Jarvis mid-send the recipe is marked
+// as not sent next time instead of looking like it's being read.
+const SENDING_KEY = 'jarvis.sendingPhotos';
+function rememberSending() { localStorage.setItem(SENDING_KEY, JSON.stringify([...sendingPhotos])); }
 
 function loadImage(file) {
   return new Promise((resolve, reject) => {
@@ -485,7 +490,8 @@ function loadImage(file) {
 // to read it), as a JPEG. That's usually about 300 KB, so it sends quickly.
 async function shrinkPhoto(file, max = 1568) {
   let src;
-  try { src = await createImageBitmap(file); } catch { src = await loadImage(file); }
+  // from-image turns camera photos the right way up (older Safari throws, and the <img> fallback does it).
+  try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { src = await loadImage(file); }
   const w = src.naturalWidth || src.width;
   const h = src.naturalHeight || src.height;
   if (!w || !h) throw new Error('Jarvis couldn\'t open one of the photos');
@@ -512,19 +518,23 @@ async function sendRecipePhotos(fileList) {
   closeSheet(false);
   const id = store.newId();
   sendingPhotos.add(id);
+  rememberSending();
   store.change({ type: 'recipeStart', id, url: '', source: 'photos', at: store.nowISO() });
   go(`#/recipe/${id}`);
   try {
     const blobs = [];
     for (const f of files) blobs.push(await shrinkPhoto(f));
-    await store.sendPhotos(id, blobs);
-    sendingPhotos.delete(id);
+    await store.sendPhotos(id, blobs, { isCancelled: () => cancelledPhotos.has(id) });
     toast(files.length === 1 ? 'Photo sent. Jarvis is reading it…' : `${files.length} photos sent. Jarvis is reading them…`);
   } catch (err) {
-    sendingPhotos.delete(id);
+    if (err instanceof store.Cancelled) return;
     const why = err.name === 'AbortError' || /too long/.test(err.message || '') ? 'GitHub took too long to answer'
       : err instanceof TypeError ? 'you seem to be offline' : (err.message || 'something went wrong').replace(/\.$/, '');
     store.change({ type: 'recipeFail', id, error: `The photos didn't send (${why}). Remove this and try again.`, at: store.nowISO() });
+  } finally {
+    sendingPhotos.delete(id);
+    cancelledPhotos.delete(id);
+    rememberSending();
   }
   if (route().page === 'recipe') render();
 }
@@ -585,6 +595,7 @@ const actions = {
   'retry-recipe'(el) { const r = findRecipe(el.dataset.id); if (r) importLink(r.sourceUrl, r.id); },
   'delete-recipe'(el) {
     if (!confirm('Delete this recipe?')) return;
+    if (sendingPhotos.has(el.dataset.id)) cancelledPhotos.add(el.dataset.id);
     store.change({ type: 'recipeDelete', id: el.dataset.id });
     go('#/recipes');
   },
@@ -789,6 +800,12 @@ setInterval(() => {
 }, 15000);
 let ticks = 0;
 
+// Photos that were still sending when Jarvis was last closed never arrived.
+JSON.parse(localStorage.getItem(SENDING_KEY) || '[]').forEach((id) => {
+  store.change({ type: 'recipeFail', id, error: 'Jarvis was closed before the photos finished sending. Remove this and try again.', at: store.nowISO() });
+});
+localStorage.removeItem(SENDING_KEY);
+
 // Links shared into Jarvis: index.html?url=…
 const shared = new URLSearchParams(location.search).get('url');
 render();
@@ -805,7 +822,7 @@ if ('serviceWorker' in navigator) {
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
-    if (hadController && !reloaded && !typing && !sheetRoot.classList.contains('open')) { reloaded = true; location.reload(); }
+    if (hadController && !reloaded && !typing && !sendingPhotos.size && !sheetRoot.classList.contains('open')) { reloaded = true; location.reload(); }
   });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
     .then((reg) => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }))
