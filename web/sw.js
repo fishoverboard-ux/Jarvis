@@ -1,9 +1,9 @@
 // Keeps the app itself available offline. Your data always comes from GitHub.
 // Bump CACHE whenever the app's files change, and keep VERSION in step with
-// the ?v= on style.css and app.js in index.html.
-const CACHE = 'jarvis-v4';
-const VERSION = '4';
-const SHELL = ['./', './index.html', `./style.css?v=${VERSION}`, `./app.js?v=${VERSION}`, './store.js', './crew.js', './manifest.webmanifest', './icons/apple-touch-icon.png'];
+// the ?v= on style.css and app.js in index.html and on the imports in app.js.
+const CACHE = 'jarvis-v5';
+const VERSION = '5';
+const SHELL = ['./', './index.html', `./style.css?v=${VERSION}`, `./app.js?v=${VERSION}`, `./store.js?v=${VERSION}`, `./crew.js?v=${VERSION}`, './manifest.webmanifest', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   // cache: 'reload' skips the browser's own short-term cache, so a new
@@ -13,7 +13,7 @@ self.addEventListener('install', (e) => {
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('jarvis-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
