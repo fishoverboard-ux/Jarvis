@@ -1,8 +1,8 @@
 // Keeps the app itself available offline. Your data always comes from GitHub.
 // Bump CACHE whenever the app's files change, and keep VERSION in step with
 // the ?v= on style.css and app.js in index.html and on the imports in app.js.
-const CACHE = 'jarvis-v5';
-const VERSION = '5';
+const CACHE = 'jarvis-v6';
+const VERSION = '6';
 const SHELL = ['./', './index.html', `./style.css?v=${VERSION}`, `./app.js?v=${VERSION}`, `./store.js?v=${VERSION}`, `./crew.js?v=${VERSION}`, './manifest.webmanifest', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

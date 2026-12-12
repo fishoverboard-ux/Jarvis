@@ -219,3 +219,7 @@ svg.friend.title-friend { width: 46px; height: 51px; }
   .columns { grid-template-columns: 2fr 3fr; }
   h2 { color: #000; }
 }
+
+/* Add from photos: a label styled as a button, wrapping the file picker. */
+.photo-pick { display: block; position: relative; overflow: hidden; width: 100%; margin-top: 4px; padding: 14px; text-align: center; box-sizing: border-box; }
+.photo-pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }

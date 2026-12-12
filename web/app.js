@@ -1,6 +1,6 @@
 // Versioned with index.html and sw.js, so a phone never mixes files from two releases.
-import * as store from './store.js?v=5';
-import * as crew from './crew.js?v=5';
+import * as store from './store.js?v=6';
+import * as crew from './crew.js?v=6';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -206,7 +206,7 @@ function renderRecipes() {
   main.innerHTML = `${header('Recipes', `<button class="primary small" data-action="new-recipe">+ Add</button>`)}
     ${recipes.length ? `<input class="search" type="search" placeholder="Search recipes or ingredients" value="${esc(recipeSearch)}" data-input="recipe-search">
     <div class="chips">${chip('', 'All')}${groups.map((g) => chip(g, g === FAVOURITES ? '♥\uFE0E Favourites' : esc(g))).join('')}</div>` : ''}
-    ${recipes.length ? '' : `<div class="empty">${crew.friend('pip', 'sleep', 'friend big')}<p>No recipes yet. Tap + Add and paste a link, or tap Share → Save to Jarvis in Instagram, YouTube or Safari.</p></div>`}
+    ${recipes.length ? '' : `<div class="empty">${crew.friend('pip', 'sleep', 'friend big')}<p>No recipes yet. Tap + Add to paste a link or send photos of a recipe, or tap Share → Save to Jarvis in Instagram, YouTube or Safari.</p></div>`}
     ${recipes.length && !shown.length ? `<p class="empty">${recipeGroup && !q ? `Nothing in ${esc(recipeGroup === FAVOURITES ? 'your favourites' : recipeGroup)} yet. Open a recipe and tap ${recipeGroup === FAVOURITES ? 'the heart' : 'Groups'} to add it.` : 'No recipes match that.'}</p>` : ''}
     <ul class="recipes">${shown.map(recipeCard).join('')}</ul>`;
   const chips = $('.chips');
@@ -233,6 +233,8 @@ function renderRecipe(id) {
     const stuck = isStuck(r);
     main.innerHTML = `${back}<section class="card">${stuck
       ? '<h1>This seems to be stuck</h1><p>Jarvis has been reading this for over half an hour, so something probably went wrong. You can try again or remove it.</p>'
+      : sendingPhotos.has(r.id) ? `<div class="center">${crew.friend('pip', 'sleep', 'friend big')}</div><h1>Sending your photos…</h1><p>Please keep Jarvis open until they've gone. It only takes a moment on Wi-Fi.</p>`
+      : r.source === 'photos' ? `<div class="center">${crew.friend('pip', 'sleep', 'friend big')}</div><h1>Reading your photos…</h1><p>Jarvis is reading the photos and writing the recipe up. This usually takes 1 to 3 minutes. You can leave this page.</p>`
       : `<div class="center">${crew.friend('pip', 'sleep', 'friend big')}</div><h1>Reading the recipe…</h1><p>Jarvis is watching, listening and writing it up. This usually takes 2 to 4 minutes. You can leave this page.</p>`}
       <p class="muted">${esc(r.sourceUrl)}</p>
       <div class="buttons">${stuck && r.sourceUrl ? `<button class="primary" data-action="retry-recipe" data-id="${esc(r.id)}">Try again</button>` : ''}<button class="danger" data-action="delete-recipe" data-id="${esc(r.id)}">Remove</button></div></section>`;
@@ -254,7 +256,7 @@ function renderRecipe(id) {
       ${groupsOf(r).length ? `<div class="chips small">${groupsOf(r).map((g) => `<span class="chip on">${g === FAVOURITES ? '♥\uFE0E Favourites' : esc(g)}</span>`).join('')}</div>` : ''}
       ${r.summary ? `<p class="summary">${esc(r.summary)}</p>` : ''}
       <p class="meta">${[r.servings && `Serves ${esc(r.servings)}`, r.totalTime && esc(r.totalTime)].filter(Boolean).join(' · ')}
-        ${host ? ` · <a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${esc(host)}</a>` : ''}</p>
+        ${host ? ` · <a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${esc(host)}</a>` : r.source === 'photos' ? ' · From your photos' : ''}</p>
       <div class="buttons noprint">
         <button class="primary" data-action="shop-recipe" data-id="${esc(r.id)}" ${(r.ingredients || []).length ? '' : 'disabled'}>Add ingredients to list</button>
         <button data-action="plan-recipe" data-id="${esc(r.id)}">Add to meal plan</button>
@@ -384,6 +386,9 @@ function newRecipeSheet(prefill = '') {
       <button class="primary">Get recipes</button>
     </form>
     <p class="muted">In Instagram, tap Send, then Copy link, then come back here and tap Paste link. Jarvis reads each one on GitHub's computers, usually in 2 to 4 minutes. For a video saved on your phone, share it to “Send video to Jarvis”.</p>
+    <h3>Or from photos</h3>
+    <label class="button wide photo-pick">Add from photos<input type="file" accept="image/*" multiple data-action="pick-photos" data-noautofocus="1"></label>
+    <p class="muted">Pick all the photos of one recipe together, in order: screenshots of each slide of an Instagram carousel, a recipe card, or cookbook pages. You can also take a picture with the camera. The first photo becomes the recipe's picture.</p>
     <button class="link" data-action="manual-recipe">Or type a recipe in myself</button>`);
 }
 
@@ -461,6 +466,79 @@ async function importLinks(urls, existingId) {
   return jobs;
 }
 
+// ---- Photos of a recipe
+
+const MAX_PHOTOS = 20;
+const sendingPhotos = new Set(); // recipe ids whose photos are still going up
+const cancelledPhotos = new Set(); // removed while their photos were going up
+// Also kept on the phone, so if iOS closes Jarvis mid-send the recipe is marked
+// as not sent next time instead of looking like it's being read.
+const SENDING_KEY = 'jarvis.sendingPhotos';
+function rememberSending() { localStorage.setItem(SENDING_KEY, JSON.stringify([...sendingPhotos])); }
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Jarvis couldn\'t open one of the photos')); };
+    img.src = url;
+  });
+}
+
+// Shrinks a photo to at most 1568 pixels on its longest side (all Claude needs
+// to read it), as a JPEG. That's usually about 300 KB, so it sends quickly.
+async function shrinkPhoto(file, max = 1568) {
+  let src;
+  // from-image turns camera photos the right way up (older Safari throws, and the <img> fallback does it).
+  try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { src = await loadImage(file); }
+  const w = src.naturalWidth || src.width;
+  const h = src.naturalHeight || src.height;
+  if (!w || !h) throw new Error('Jarvis couldn\'t open one of the photos');
+  const scale = Math.min(1, max / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; // see-through screenshots get a white background, not black
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+  if (src.close) src.close();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  canvas.width = canvas.height = 0; // let iOS free the memory straight away
+  if (!blob) throw new Error('Jarvis couldn\'t open one of the photos');
+  return blob;
+}
+
+async function sendRecipePhotos(fileList) {
+  const files = [...fileList].filter((f) => !f.type || f.type.startsWith('image/'));
+  if (!files.length) { toast('Those don\'t look like photos'); return; }
+  if (files.length > MAX_PHOTOS) { toast(`Pick up to ${MAX_PHOTOS} photos for one recipe`); return; }
+  if (!store.isConfigured()) { toast('Connect Jarvis to GitHub in Settings first'); return; }
+  closeSheet(false);
+  const id = store.newId();
+  sendingPhotos.add(id);
+  rememberSending();
+  store.change({ type: 'recipeStart', id, url: '', source: 'photos', at: store.nowISO() });
+  go(`#/recipe/${id}`);
+  try {
+    const blobs = [];
+    for (const f of files) blobs.push(await shrinkPhoto(f));
+    await store.sendPhotos(id, blobs, { isCancelled: () => cancelledPhotos.has(id) });
+    toast(files.length === 1 ? 'Photo sent. Jarvis is reading it…' : `${files.length} photos sent. Jarvis is reading them…`);
+  } catch (err) {
+    if (err instanceof store.Cancelled) return;
+    const why = err.name === 'AbortError' || /too long/.test(err.message || '') ? 'GitHub took too long to answer'
+      : err instanceof TypeError ? 'you seem to be offline' : (err.message || 'something went wrong').replace(/\.$/, '');
+    store.change({ type: 'recipeFail', id, error: `The photos didn't send (${why}). Remove this and try again.`, at: store.nowISO() });
+  } finally {
+    sendingPhotos.delete(id);
+    cancelledPhotos.delete(id);
+    rememberSending();
+  }
+  if (route().page === 'recipe') render();
+}
+
 async function importLink(url, existingId) {
   const [job] = await importLinks([url], existingId);
   go(`#/recipe/${job.id}`);
@@ -517,6 +595,7 @@ const actions = {
   'retry-recipe'(el) { const r = findRecipe(el.dataset.id); if (r) importLink(r.sourceUrl, r.id); },
   'delete-recipe'(el) {
     if (!confirm('Delete this recipe?')) return;
+    if (sendingPhotos.has(el.dataset.id)) cancelledPhotos.add(el.dataset.id);
     store.change({ type: 'recipeDelete', id: el.dataset.id });
     go('#/recipes');
   },
@@ -668,6 +747,12 @@ document.addEventListener('click', (e) => {
   if (fn) { e.preventDefault(); fn(el, e); }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.dataset?.action === 'pick-photos') {
+    const files = e.target.files ? [...e.target.files] : [];
+    e.target.value = ''; // so picking the same photos again still counts
+    if (files.length) sendRecipePhotos(files);
+    return;
+  }
   const el = e.target.closest('[data-action]');
   if (el && el.type === 'checkbox' && actions[el.dataset.action]) actions[el.dataset.action](el, e);
 });
@@ -715,6 +800,12 @@ setInterval(() => {
 }, 15000);
 let ticks = 0;
 
+// Photos that were still sending when Jarvis was last closed never arrived.
+JSON.parse(localStorage.getItem(SENDING_KEY) || '[]').forEach((id) => {
+  store.change({ type: 'recipeFail', id, error: 'Jarvis was closed before the photos finished sending. Remove this and try again.', at: store.nowISO() });
+});
+localStorage.removeItem(SENDING_KEY);
+
 // Links shared into Jarvis: index.html?url=…
 const shared = new URLSearchParams(location.search).get('url');
 render();
@@ -731,7 +822,7 @@ if ('serviceWorker' in navigator) {
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
-    if (hadController && !reloaded && !typing && !sheetRoot.classList.contains('open')) { reloaded = true; location.reload(); }
+    if (hadController && !reloaded && !typing && !sendingPhotos.size && !sheetRoot.classList.contains('open')) { reloaded = true; location.reload(); }
   });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
     .then((reg) => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }))

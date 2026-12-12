@@ -2,7 +2,7 @@
 
 Run by the save-recipe GitHub Action:
   URL=<link> RECIPE_ID=<optional id> python save_recipe.py
-  python save_recipe.py --inbox      (process videos uploaded to inbox/)
+  python save_recipe.py --inbox      (process videos, and folders of recipe photos, uploaded to inbox/)
 """
 import base64
 import glob
@@ -23,6 +23,10 @@ SOCIAL = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com", "facebook.co
           "twitter.com", "x.com", "pinterest.", "patreon.com", "amazon.", "amzn.", "linktr.ee",
           "spotify.com", "apple.com", "threads.net", "snapchat.com")
 VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm")
+PHOTO_EXT = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
+MAX_PHOTOS = 20
+# inbox/photos-<recipe id>/ holds the photos of one recipe, sent by the app.
+PHOTO_FOLDER = re.compile(r"^photos-([A-Za-z0-9-]{1,64})$")
 
 
 class Friendly(Exception):
@@ -38,10 +42,12 @@ ATTEMPT = (f'{os.environ["GITHUB_RUN_ID"]}-{os.environ.get("GITHUB_RUN_ATTEMPT",
            if os.environ.get("GITHUB_RUN_ID") else datastore.new_id())
 
 
-def start(recipe_id, url):
+def start(recipe_id, url, source=None):
     def change(data):
         fields = {"status": "working", "sourceUrl": url or "", "error": None, "title": "Reading recipe…",
                   "attempt": ATTEMPT, "startedAt": datastore.now(), "finishedAt": None}
+        if source:
+            fields["source"] = source
         for r in data["recipes"]:
             if r["id"] == recipe_id:
                 r.update(fields)
@@ -178,6 +184,14 @@ def from_video_file(path):
     return recipe, thumbnail_jpeg(images_b64=images)
 
 
+def from_photos(paths):
+    images = [b for b in (media.photo_b64(p) for p in paths[:MAX_PHOTOS]) if b]
+    if not images:
+        raise Friendly("Jarvis couldn't open those photos.")
+    recipe = claude_writer.write(claude_writer.PHOTOS, "", images=images)
+    return recipe, thumbnail_jpeg(images_b64=images)
+
+
 def kind_for(url):
     host = re.sub(r"^https?://", "", url).split("/")[0].lower()
     if "youtu" in host:
@@ -191,11 +205,14 @@ def kind_for(url):
 
 # ---------------------------------------------------------------- jobs
 
-def run_job(recipe_id, url=None, file_path=None, remove_after=None):
-    datastore.update("recipes.json", start(recipe_id, url), "Start reading a recipe")
+def run_job(recipe_id, url=None, file_path=None, photo_paths=None, remove_after=None):
+    datastore.update("recipes.json", start(recipe_id, url, "photos" if photo_paths is not None else None),
+                     "Start reading a recipe")
     workdir = tempfile.mkdtemp()
     try:
-        if file_path:
+        if photo_paths is not None:
+            recipe, thumb = from_photos(photo_paths)
+        elif file_path:
             recipe, thumb = from_video_file(file_path)
         else:
             kind = kind_for(url)
@@ -216,11 +233,17 @@ def run_job(recipe_id, url=None, file_path=None, remove_after=None):
             message = "This doesn't seem to contain a recipe."
         else:
             message = f"Something went wrong: {exc}"
-        # A video that couldn't be read is kept (moved to failed/) rather than deleted.
+        if photo_paths is not None:
+            message += " To try again, remove this and send the photos again."
+        # A video or photos that couldn't be read are kept (moved to failed/) rather than deleted.
         files = {}
         if remove_after:
-            with open(file_path, "rb") as fh:
-                files["failed/" + os.path.basename(remove_after)] = fh.read()
+            for path in photo_paths if photo_paths is not None else [file_path]:
+                rel = os.path.basename(remove_after) + "/" + os.path.basename(path) if photo_paths is not None \
+                    else os.path.basename(remove_after)
+                with open(path, "rb") as fh:
+                    files["failed/" + rel] = fh.read()
+
         datastore.update("recipes.json", finish(recipe_id, {"status": "failed", "error": message,
                                                             "title": "Couldn't read this recipe"}),
                          "Recipe failed", extra_paths_to_remove=[remove_after] if remove_after else (), files=files)
@@ -235,12 +258,26 @@ def main():
         # run may have read (and removed) some of these videos while this one waited.
         datastore.refresh()
         videos = [p for p in glob.glob(os.path.join(root, "inbox", "*")) if p.lower().endswith(VIDEO_EXT)]
+        folders = sorted(p for p in glob.glob(os.path.join(root, "inbox", "photos-*"))
+                         if os.path.isdir(p) and PHOTO_FOLDER.match(os.path.basename(p)))
         for path in videos:
             if not os.path.exists(path):  # saving the last one fetched the newest copy again
                 continue
             local = os.path.join(tempfile.mkdtemp(), os.path.basename(path))
             shutil.copy(path, local)  # the data checkout gets reset while saving
             run_job(datastore.new_id(), file_path=local, remove_after=os.path.relpath(path, root))
+        for folder in folders:
+            if not os.path.isdir(folder):  # already read by an earlier run
+                continue
+            # (A folder with no photos in it still runs, so it fails cleanly instead of sitting there.)
+            photos = sorted(p for p in glob.glob(os.path.join(folder, "*")) if p.lower().endswith(PHOTO_EXT))
+            local = tempfile.mkdtemp()
+            copies = []
+            for p in photos:  # the data checkout gets reset while saving
+                copies.append(os.path.join(local, os.path.basename(p)))
+                shutil.copy(p, copies[-1])
+            recipe_id = PHOTO_FOLDER.match(os.path.basename(folder)).group(1)
+            run_job(recipe_id, photo_paths=copies, remove_after=os.path.relpath(folder, root))
         return
     url = (os.environ.get("URL") or "").strip()
     links = html_tools.links(url)

@@ -40,13 +40,13 @@ export const isConfigured = () => { const s = getSettings(); return !!(s.owner &
 const API_TIMEOUT_MS = 20000; // to start answering
 const API_BODY_TIMEOUT_MS = 120000; // to finish sending the reply (slow mobile data)
 
-async function api(path, options = {}) {
+async function api(path, { timeout = API_TIMEOUT_MS, ...options } = {}) {
   const s = getSettings();
   // Give up on a request that hangs (it can happen when iOS pauses the app),
   // so saving and importing never wait for ever. Once GitHub starts answering,
   // the reply gets a longer allowance; aborting a finished request does nothing.
   const controller = new AbortController();
-  let timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  let timer = setTimeout(() => controller.abort(), timeout);
   try {
     const res = await fetchRepo(s, path, options, controller.signal);
     clearTimeout(timer);
@@ -161,6 +161,65 @@ async function startRecipeImport(url, id) {
   if (!res.ok) throw new ApiError(res.status);
 }
 
+// ---------------------------------------------------------------- photos
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = () => reject(new Error('Couldn\'t read a photo'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function apiJSON(path, method, body) {
+  const res = await api(path, {
+    method,
+    timeout: 90000, // photos can take a while to go up on mobile data
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new ApiError(res.status);
+  return res.json();
+}
+
+// Uploads the photos of one recipe as a single commit to inbox/photos-<id>/,
+// which starts one "Save recipe" run that reads them all together.
+export class Cancelled extends Error {}
+
+export async function sendPhotos(id, blobs, { isCancelled = () => false } = {}) {
+  if (!isConfigured()) throw new Error('Jarvis isn\'t connected to GitHub yet. Check Settings.');
+  const folder = `inbox/photos-${id}`;
+  const tree = [];
+  for (let i = 0; i < blobs.length; i++) {
+    if (isCancelled()) throw new Cancelled();
+    const { sha } = await apiJSON('git/blobs', 'POST', { content: await blobToBase64(blobs[i]), encoding: 'base64' });
+    tree.push({ path: `${folder}/${String(i + 1).padStart(2, '0')}.jpg`, mode: '100644', type: 'blob', sha });
+  }
+  for (let attempt = 0; ; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 500 * attempt));
+    const refRes = await api('git/ref/heads/main');
+    if (!refRes.ok) throw new ApiError(refRes.status);
+    const parent = (await refRes.json()).object.sha;
+    const commitRes = await api(`git/commits/${parent}`);
+    if (!commitRes.ok) throw new ApiError(commitRes.status);
+    const baseTree = (await commitRes.json()).tree.sha;
+    const newTree = await apiJSON('git/trees', 'POST', { base_tree: baseTree, tree });
+    const commit = await apiJSON('git/commits', 'POST', {
+      message: `Photos for a recipe (${blobs.length})`, tree: newTree.sha, parents: [parent],
+    });
+    if (isCancelled()) throw new Cancelled(); // removed while sending: don't start reading it
+    try {
+      await apiJSON('git/refs/heads/main', 'PATCH', { sha: commit.sha, force: false });
+      return;
+    } catch (err) {
+      // Someone else (a list change, or the reader) saved first: build on top of theirs.
+      if (err.status === 422 && attempt < 5) continue;
+      throw err;
+    }
+  }
+}
+
 const imageCache = new Map();
 export async function imageURL(path) {
   if (!path) return null;
@@ -227,8 +286,10 @@ const REDUCERS = {
   // saved late (after the phone was offline) never hides the finished recipe.
   recipeStart(d, op) {
     const r = d.recipes.find((x) => x.id === op.id);
-    if (r && r.status !== 'failed' && ((r.finishedAt || '') >= op.at || (r.startedAt || '') > op.at)) return;
+    // (A failed photo recipe is never read again, so a late placeholder must not revive it.)
+    if (r && (r.status !== 'failed' || r.source === 'photos') && ((r.finishedAt || '') >= op.at || (r.startedAt || '') > op.at)) return;
     const fields = { status: 'working', title: 'Reading recipe…', sourceUrl: op.url, error: null, startedAt: op.at };
+    if (op.source) fields.source = op.source;
     if (r) Object.assign(r, fields); else d.recipes.unshift({ id: op.id, createdAt: op.at, ...fields });
   },
   // GitHub refused to start reading. Ignored if the reader did start (or finish) after all.
