@@ -352,7 +352,7 @@ function itemSheet(id) {
   if (!item) return;
   openSheet(`<h2>Edit item</h2>
     <form class="form" data-action="item-save" data-id="${item.id}">
-      <label>Item<input name="item" value="${esc(item.name)}" maxlength="80" autocomplete="off" enterkeyhint="done"></label>
+      <label>Item<input name="item" value="${esc(item.name)}" data-noautofocus="1" maxlength="80" autocomplete="off" enterkeyhint="done"></label>
       <button class="primary">Save</button>
     </form>
     <button class="wide" data-action="close-sheet">Cancel</button>`);
@@ -489,7 +489,13 @@ const actions = {
     store.change({ type: 'recipeUpsert', recipe: { id: r.id, groups: has ? groupsOf(r).filter((x) => x !== g) : [...groupsOf(r), g] } });
     groupsSheet(r.id);
   },
-  'edit-item'(el, e) { e.stopPropagation(); itemSheet(el.dataset.id); },
+  'edit-item'(el, e) {
+    e.stopPropagation();
+    itemSheet(el.dataset.id);
+    // Focus during the tap itself, so iOS shows the keyboard straight away.
+    const box = sheetRoot.querySelector('input[name=item]');
+    if (box) { box.focus(); box.select(); }
+  },
   'delete-item'(el, e) { e.stopPropagation(); store.change({ type: 'deleteItems', ids: [el.dataset.id] }); },
   'clear-done'() { store.change({ type: 'deleteItems', ids: store.state('shopping').items.filter((i) => i.done).map((i) => i.id) }); },
   'copy-list'() { copy(listText(store.state('shopping').items.filter((i) => !i.done)), 'Copied. Paste it into Claude on your Mac.'); },
@@ -574,7 +580,9 @@ const forms = {
     const item = store.state('shopping').items.find((i) => i.id === form.dataset.id);
     const name = store.cleanItem(form.item.value);
     if (!name) { toast('Type a name, or remove the item with ✕'); return; }
-    if (item && name !== item.name) store.change({ type: 'renameItem', id: item.id, name });
+    const same = item && store.state('shopping').items.find((i) => i.id !== item.id && !i.done && i.name.toLowerCase() === name.toLowerCase());
+    if (same && !item.done) store.change({ type: 'deleteItems', ids: [item.id] }); // already on the list
+    else if (item && name !== item.name) store.change({ type: 'renameItem', id: item.id, name });
     closeSheet();
   },
   'add-item'(form) {
