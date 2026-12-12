@@ -3,6 +3,7 @@ name: Import Instagram saved posts
 # Works through data/instagram-import.json a few posts an hour. When nothing
 # is left to import it switches itself off (Actions → this workflow →
 # "Enable workflow" turns it back on), so it doesn't use GitHub minutes idling.
+# It also switches off if no import has been started; enable it when starting one.
 on:
   schedule:
     - cron: "17 * * * *"
@@ -35,7 +36,10 @@ jobs:
           try:
               q = json.load(open("data/instagram-import.json"))
           except FileNotFoundError:
-              q = {"items": []}
+              # No import started yet: switch off too. Starting an import enables it again.
+              print("go=no")
+              print("finished=yes")
+              raise SystemExit
           pending = any(i.get("status") in ("pending", "reading") for i in q["items"])
           until = q.get("pausedUntil")
           paused = bool(until) and datetime.datetime.fromisoformat(until.replace("Z", "+00:00")) > datetime.datetime.now(datetime.timezone.utc)

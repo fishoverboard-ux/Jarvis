@@ -178,7 +178,7 @@ def from_video_source(url, kind, workdir):
     except claude_writer.NotARecipe:
         # Only the caption to go on because the video wouldn't download: the recipe may well be in
         # the video, so say so rather than call it "not a recipe".
-        if not video and not youtube and ("reel" in kind or "video" in kind):
+        if not video and kind.startswith("Instagram reel"):
             raise Friendly(INSTAGRAM_REFUSED)
         raise
     return recipe, thumbnail_jpeg(images_b64=images, image_url=thumb_url)

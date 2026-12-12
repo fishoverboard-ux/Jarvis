@@ -17,7 +17,7 @@ DEFAULTS = {
     "shopping.json": {"version": 1, "items": []},
     "recipes.json": {"version": 1, "recipes": []},
     "plan.json": {"version": 1, "meals": []},
-    "instagram-import.json": {"version": 1, "pausedUntil": None, "refusalsInRow": 0, "items": []},
+    "instagram-import.json": {"version": 1, "pausedUntil": None, "refusedInRow": [], "items": []},
 }
 
 

@@ -154,10 +154,15 @@ def known_shortcodes():
 
 class Run:
     """What this run has seen so far."""
-    def __init__(self, refusals):
-        self.refusals = refusals      # Instagram refusals in a row (carried over between runs)
-        self.refused_codes = []       # posts charged a try for those refusals in this run
-        self.other_failures = 0       # unexpected failures in a row
+    def __init__(self, refused_codes):
+        # Posts refused one after another (carried over between runs), charged a try each.
+        self.refused_codes = list(refused_codes)
+        self.video_refusals = 0       # video downloads refused in a row, this run
+        self.other_failures = 0       # unexpected failures in a row, this run
+
+    @property
+    def refusals(self):
+        return len(self.refused_codes)
 
 
 def process(item, run):
@@ -165,15 +170,14 @@ def process(item, run):
     code, url, tries = item["shortcode"], item["url"], item.get("tries", 0)
 
     def ok(**fields):
-        run.refusals, run.refused_codes, run.other_failures = 0, [], 0
-        set_item(code, queue={"refusalsInRow": 0}, **fields)
+        run.refused_codes, run.video_refusals, run.other_failures = [], 0, 0
+        set_item(code, queue={"refusedInRow": []}, **fields)
 
     def refused(why):
         print(f"  Instagram refused ({why})")
-        run.refusals += 1
         run.refused_codes.append(code)
         n = tries + 1
-        set_item(code, queue={"refusalsInRow": run.refusals}, tries=n,
+        set_item(code, queue={"refusedInRow": run.refused_codes}, tries=n,
                  status="pending" if n < MAX_TRIES else "refused", error=why)
 
     def failed(why, **fields):
@@ -212,12 +216,12 @@ def process(item, run):
         remove_recipe(recipe_id)
         return ok(status="notrecipe", reason="read in full: no recipe")
     if message == save_recipe.INSTAGRAM_REFUSED:
-        if tries + 1 < MAX_TRIES:
-            remove_recipe(recipe_id)  # try again on a later run rather than leave a failed card
-            set_item(code, recipeId=None)
-            return refused("video download")
-        # Out of tries: the card stays, telling Tizzy how to send the video by hand.
-        return refused("video download, giving up")
+        # Claude has already been paid to look at it, so it isn't retried automatically. The card
+        # stays in the book with Try again and the screen-record tip.
+        print("  video download refused; leaving the card for Try again")
+        run.video_refusals += 1
+        set_item(code, status="failed", error=message, tries=tries + 1)
+        return
     # Anything else stays in the recipe book as "Couldn't read this recipe", with Try again.
     return failed(message, status="failed")
 
@@ -236,17 +240,19 @@ def recover_interrupted(q):
         set_item(item["shortcode"], status=status)
 
 
-def pause(run):
+def pause(run, refund=True):
     until = (_now() + timedelta(hours=PAUSE_HOURS)).isoformat(timespec="seconds").replace("+00:00", "Z")
-    print(f"Instagram refused {run.refusals} times in a row; pausing until {until}")
-    # The refusals were about Instagram, not these posts: give their tries back.
-    codes = set(run.refused_codes)
+    print(f"Instagram is refusing; pausing until {until}")
+    # The refusals were about Instagram, not these posts, so give their tries back, but only once
+    # per post: a post that keeps getting refused (deleted, or a private account) must run out.
+    codes = set(run.refused_codes) if refund else set()
 
     def change(q):
-        q.update(pausedUntil=until, refusalsInRow=0)
+        q.update(pausedUntil=until, refusedInRow=[])
         for item in q["items"]:
-            if item["shortcode"] in codes and item.get("tries"):
+            if item["shortcode"] in codes and item.get("tries") and not item.get("refunded"):
                 item["tries"] -= 1
+                item["refunded"] = True
                 if item.get("status") == "refused":
                     item["status"] = "pending"
     datastore.update(QUEUE, change, "Instagram import: pause")
@@ -269,7 +275,7 @@ def main():
         return
 
     have = known_shortcodes()
-    run = Run(int(q.get("refusalsInRow") or 0))
+    run = Run(q.get("refusedInRow") or [])
     done = 0
     for item in pending:
         if done >= batch or time.monotonic() - started > TIME_BUDGET_S:
@@ -283,6 +289,8 @@ def main():
         process(item, run)
         if run.refusals >= REFUSALS_BEFORE_PAUSE:
             return pause(run)
+        if run.video_refusals >= REFUSALS_BEFORE_PAUSE:
+            return pause(run, refund=False)
         if run.other_failures >= 3:
             print("Three posts in a row failed unexpectedly; stopping this run")
             sys.exit(1)

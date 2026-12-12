@@ -155,7 +155,7 @@ def summary(posts):
 def build_queue(posts, collections=None, existing=None):
     """A new queue, keeping the progress of any post already in `existing`."""
     wanted = set(collections or [])
-    queue = existing or {"version": 1, "pausedUntil": None, "refusalsInRow": 0, "items": []}
+    queue = existing or {"version": 1, "pausedUntil": None, "refusedInRow": [], "items": []}
     known = {i["shortcode"] for i in queue["items"]}
     for p in posts.values():
         if p["shortcode"] in known or (wanted and not wanted.intersection(p["collections"] or [NO_COLLECTION])):
