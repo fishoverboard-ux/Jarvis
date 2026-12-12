@@ -28,10 +28,15 @@ About 20 minutes, once. You'll need your iPhone and a computer with a web browse
 "Add to Jarvis" (Siri) and "Save to Jarvis" (Share menu) come ready-made, so there's nothing to build by hand.
 They're made by `shortcuts/make_shortcuts.py` and have to be signed on a Mac before an iPhone will add them:
 
-1. On the Mac, in the `shortcuts` folder, run `python3 make_shortcuts.py YOUR-USERNAME`. Then for each file:
-   `plutil -convert binary1 -o "Save to Jarvis.wflow" "Save to Jarvis.plist"` and
-   `shortcuts sign --mode anyone --input "Save to Jarvis.wflow" --output "Save to Jarvis.shortcut"`.
-   (`shortcuts sign` won't take the text version of the file, so convert it first.)
+1. On the Mac, get the `shortcuts` folder from this repo (clone or download it) and, inside it, run
+   `python3 make_shortcuts.py YOUR-USERNAME` (add your data repo's name after it if it isn't `jarvis-data`). Then sign both
+   (`shortcuts sign` won't take the text version of the file, so convert it first):
+   ```
+   for n in "Save to Jarvis" "Add to Jarvis"; do
+     plutil -convert binary1 -o "$n.wflow" "$n.plist"
+     shortcuts sign --mode anyone --input "$n.wflow" --output "$n.shortcut"
+   done
+   ```
 2. On the iPhone, delete any older Shortcut with the same name. In Jarvis → **Settings**, tap **Authorization value** to copy your key.
 3. AirDrop both `.shortcut` files to the iPhone, tap **Add Shortcut**, and paste the key when asked.
 

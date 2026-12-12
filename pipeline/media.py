@@ -124,8 +124,8 @@ def transcribe(video, max_minutes=40):
     # and a PyAV update (Dec 2026) broke it ("open() got an unexpected keyword argument 'metadata_errors'").
     import numpy as np
     pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", video, "-t", str(max_minutes * 60),
-                          "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], check=True, capture_output=True).stdout
-    samples = np.frombuffer(pcm, dtype=np.float32)
+                          "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], check=True, stdout=subprocess.PIPE).stdout
+    samples = np.frombuffer(pcm, dtype="<f4")
     if not samples.size:
         return None
     from faster_whisper import WhisperModel

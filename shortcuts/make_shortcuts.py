@@ -2,9 +2,11 @@
 
   python3 shortcuts/make_shortcuts.py OWNER [DATA_REPO]
 
-Writes shortcuts/Save to Jarvis.plist and shortcuts/Add to Jarvis.plist. On a Mac, sign each one with
-  shortcuts sign --mode anyone --input "Save to Jarvis.plist" --output "Save to Jarvis.shortcut"
-then open the .shortcut file to add it. No secrets are stored here: the GitHub token is asked for when
+Writes shortcuts/Save to Jarvis.plist and shortcuts/Add to Jarvis.plist. On a Mac, convert and sign each one
+(shortcuts sign won't take the XML version):
+  plutil -convert binary1 -o "Save to Jarvis.wflow" "Save to Jarvis.plist"
+  shortcuts sign --mode anyone --input "Save to Jarvis.wflow" --output "Save to Jarvis.shortcut"
+then AirDrop the .shortcut file to the iPhone to add it. See SETUP.md section 3. No secrets are stored here: the GitHub token is asked for when
 the Shortcut is added (an import question), so the files are safe to keep in a public repo.
 
 Why ready-made files: building these by hand in the Shortcuts app failed repeatedly (the link step was
