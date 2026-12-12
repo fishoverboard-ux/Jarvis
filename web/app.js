@@ -456,7 +456,7 @@ async function importLinks(urls, existingId) {
   const jobs = urls.map((url, i) => ({ url, id: (i === 0 && existingId) || store.newId() }));
   store.readRecipes(jobs).then((started) => {
     if (started) toast(started === 1 ? 'Jarvis is reading the recipe…' : `Jarvis is reading ${started} recipes…`);
-    else if (store.pendingCount()) toast('Jarvis will ask GitHub to read it as soon as it can.');
+    else if (store.linksWaiting()) toast('Jarvis will ask GitHub to read it as soon as it can.');
   });
   return jobs;
 }
@@ -561,7 +561,7 @@ const actions = {
     const merged = new Map();
     p.lines.filter((_, i) => p.chosen.has(i)).forEach((l) => {
       const name = p.amounts ? l.text : shoppingName(l.text);
-      const key = name.trim().toLowerCase();
+      const key = store.cleanItem(name).toLowerCase();
       const m = merged.get(key);
       if (m) { m.count++; if (!m.notes.includes(l.note)) m.notes.push(l.note); } else merged.set(key, { name, count: 1, notes: [l.note] });
     });

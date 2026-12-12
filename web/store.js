@@ -227,7 +227,7 @@ const REDUCERS = {
   // saved late (after the phone was offline) never hides the finished recipe.
   recipeStart(d, op) {
     const r = d.recipes.find((x) => x.id === op.id);
-    if (r && ((r.finishedAt || '') >= op.at || (r.startedAt || '') > op.at)) return;
+    if (r && r.status !== 'failed' && ((r.finishedAt || '') >= op.at || (r.startedAt || '') > op.at)) return;
     const fields = { status: 'working', title: 'Reading recipe…', sourceUrl: op.url, error: null, startedAt: op.at };
     if (r) Object.assign(r, fields); else d.recipes.unshift({ id: op.id, createdAt: op.at, ...fields });
   },
@@ -263,6 +263,9 @@ const notify = () => listeners.forEach((fn) => fn());
 
 let remote = JSON.parse(localStorage.getItem('jarvis.cache') || 'null') || clone(DEFAULTS);
 let queue = JSON.parse(localStorage.getItem('jarvis.queue') || '[]');
+// Placeholders queued by the previous version become guarded ones.
+queue = queue.map((op) => (op.type === 'recipeUpsert' && op.recipe?.status === 'working' && op.recipe.title === 'Reading recipe…'
+  ? { type: 'recipeStart', id: op.recipe.id, url: op.recipe.sourceUrl, at: op.recipe.startedAt || op.at, opId: op.opId } : op));
 // Links waiting to be sent to GitHub for reading. Kept on the phone so closing
 // Jarvis or losing signal never leaves a recipe that was never asked for.
 let toRead = JSON.parse(localStorage.getItem('jarvis.toRead') || '[]');
@@ -272,7 +275,7 @@ function persist() {
   // The queue and links come first: they are the changes that can't be fetched again.
   localStorage.setItem('jarvis.queue', JSON.stringify(queue));
   localStorage.setItem('jarvis.toRead', JSON.stringify(toRead));
-  try { localStorage.setItem('jarvis.cache', JSON.stringify(remote)); } catch { /* full: the copy on GitHub is enough */ }
+  try { localStorage.setItem('jarvis.cache', JSON.stringify(remote)); } catch { localStorage.removeItem('jarvis.cache'); /* full: the copy on GitHub is enough */ }
 }
 
 export function state(name) {
@@ -280,6 +283,7 @@ export function state(name) {
 }
 
 export function pendingCount() { return queue.length + toRead.length; }
+export function linksWaiting() { return toRead.length; }
 
 // Ask GitHub to read some links. Each shows as "reading…" straight away.
 // Returns how many GitHub accepted now; the rest are retried until it answers.
@@ -287,6 +291,7 @@ export async function readRecipes(jobs) {
   const at = nowISO();
   jobs.forEach(({ url, id }) => {
     change({ type: 'recipeStart', id, url, at });
+    toRead = toRead.filter((j) => j.id !== id); // asked again: send it once, not twice
     toRead.push({ url, id, at });
   });
   persist();
@@ -294,6 +299,7 @@ export async function readRecipes(jobs) {
 }
 
 let sending = null;
+let linkError = null; // why links are still waiting, shown in the save status
 function sendLinks() {
   if (!sending) sending = sendLinksNow().finally(() => { sending = null; });
   return sending;
@@ -307,11 +313,17 @@ async function sendLinksNow() {
       await startRecipeImport(job.url, job.id);
       started++;
     } catch (err) {
-      // No answer (offline, or the reply was lost): try again later. If GitHub did
-      // start it, the second run just reads the same link again.
-      if (!(err instanceof ApiError) || err.status >= 500 || err.status === 429) break;
+      // No answer (offline, or the reply was lost), GitHub busy, or a token problem
+      // that a new token fixes: keep it and try again later. If GitHub did start
+      // it, the second run just reads the same link again.
+      if (!(err instanceof ApiError) || err.status >= 500 || [401, 403, 429].includes(err.status)) {
+        linkError = err.status === 403 ? 'GitHub won\'t start reading recipes. Check your token has Actions: Read and write.'
+          : err instanceof ApiError ? err.message : null;
+        break;
+      }
       change({ type: 'recipeFail', id: job.id, error: err.message, at: nowISO() });
     }
+    linkError = null;
     toRead = toRead.filter((j) => j !== job);
     persist();
     notify();
@@ -387,10 +399,9 @@ async function runSync() {
   try {
     do {
       again = false;
-      await syncOnce();
+      try { await syncOnce(); } finally { await sendLinks(); } // links go even if a file won't save
     } while (again);
-    await sendLinks();
-    status.error = null;
+    status.error = linkError;
     status.lastSync = new Date();
   } catch (err) {
     again = false;
@@ -402,6 +413,7 @@ async function runSync() {
   } finally {
     status.syncing = false;
     running = null;
+    if (again) { again = false; scheduleSync(0); } // something changed while we were finishing
     persist();
     notify();
   }
