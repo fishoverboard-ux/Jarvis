@@ -1,6 +1,6 @@
 // Versioned with index.html and sw.js, so a phone never mixes files from two releases.
-import * as store from './store.js?v=5';
-import * as crew from './crew.js?v=5';
+import * as store from './store.js?v=7';
+import * as crew from './crew.js?v=7';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -109,6 +109,7 @@ function drawPage() {
   if (page === 'recipes') renderRecipes();
   else if (page === 'recipe') renderRecipe(id);
   else if (page === 'plan') renderPlan();
+  else if (page === 'reminders') renderReminders();
   else if (page === 'settings') renderSettings();
   else renderShopping();
   renderStatus();
@@ -308,6 +309,38 @@ function renderPlan() {
         <li><button class="link" data-action="add-meal" data-date="${key}">+ Add meal</button></li></ul>
       </section>`;
     }).join('')}`;
+}
+
+// ---- Reminders (made by the "Jarvis remind me" Shortcut; the alerts come from Apple's Reminders app)
+
+function dayLabel(key) {
+  const today = parseKey(dateKey(new Date()));
+  const days = Math.round((parseKey(key) - today) / 86400000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  if (days === -1) return 'Yesterday';
+  return parseKey(key).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(Math.abs(days) > 300 ? { year: 'numeric' } : {}) });
+}
+
+const safeLink = (url) => (/^https?:\/\//i.test(url || '') ? url : '');
+
+function renderReminders() {
+  const all = store.state('reminders').reminders.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date || ''));
+  const open = all.filter((r) => !r.done).sort((a, b) => a.date.localeCompare(b.date));
+  const done = all.filter((r) => r.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
+  const today = dateKey(new Date());
+  const row = (r) => {
+    const link = safeLink(r.url);
+    return `<li class="reminder ${r.done ? 'done' : ''} ${!r.done && r.date < today ? 'late' : ''}">
+      <span class="when">${esc(dayLabel(r.date))}</span>
+      <span class="label">${esc(r.title)}${link ? `<a class="openlink" href="${esc(link)}" target="_blank" rel="noopener">Open link</a>` : ''}</span>
+      ${r.done ? `<button class="icon del" data-action="delete-reminder" data-id="${esc(r.id)}" aria-label="Remove ${esc(r.title)}">✕</button>`
+        : `<button class="small primary" data-action="reminder-done" data-id="${esc(r.id)}">Done</button>`}</li>`;
+  };
+  main.innerHTML = `${header('Reminders')}
+    ${all.length ? '' : `<p class="empty">No reminders yet. Share a web page and tap “Jarvis remind me”, or say “Hey Siri, Jarvis remind me”.</p>`}
+    ${open.length ? `<h2>Coming up (${open.length})</h2><ul class="list">${open.map(row).join('')}</ul>` : ''}
+    ${done.length ? `<h2>Done (${done.length})</h2><ul class="list">${done.slice(0, 30).map(row).join('')}</ul>` : ''}`;
 }
 
 // ---- Settings
@@ -542,6 +575,17 @@ const actions = {
     ingredientSheet('This week\'s shop', lines);
   },
   'add-meal'(el) { addMealSheet(el.dataset.date); },
+  'reminder-done'(el) {
+    const r = store.state('reminders').reminders.find((x) => x.id === el.dataset.id);
+    if (!r) return;
+    store.change({ type: 'reminderDone', id: r.id, done: true });
+    cheer('pip');
+    // Stop the nudges in Apple's Reminders too: the "Jarvis done" Shortcut ticks them all off.
+    setTimeout(() => {
+      location.href = `shortcuts://run-shortcut?name=${encodeURIComponent('Jarvis done')}&input=text&text=${encodeURIComponent(r.title)}`;
+    }, 700);
+  },
+  'delete-reminder'(el) { store.change({ type: 'reminderDelete', id: el.dataset.id }); },
   'delete-meal'(el, e) { e.stopPropagation(); store.change({ type: 'mealDelete', id: el.dataset.id }); },
   'meal-recipe'(el) {
     const meal = sheetRoot.querySelector('select[name=meal]').value;
@@ -691,7 +735,7 @@ document.addEventListener('input', (e) => {
 let lastRender = '';
 store.onChange(() => {
   // Avoid re-rendering (and losing typing) when only the save status changed.
-  const key = JSON.stringify([store.state('shopping'), store.state('recipes'), store.state('plan')]);
+  const key = JSON.stringify([store.state('shopping'), store.state('recipes'), store.state('plan'), store.state('reminders')]);
   if (key !== lastRender) { lastRender = key; if (!sheetRoot.classList.contains('open')) render(); }
   renderStatus();
 });

@@ -29,26 +29,48 @@ plus a Mac for the Siri and Share-menu Shortcuts (they have to be signed on a Ma
 
 ## 3. Shortcuts (Siri and the Share menu)
 
-"Add to Jarvis" (Siri) and "Save to Jarvis" (Share menu) come ready-made, so there's nothing to build by hand.
+"Add to Jarvis" (Siri), "Save to Jarvis" (Share menu, recipes), "Jarvis remind me" and "Jarvis done" (reminders) and
+"Get me Jarvis" (optional) come ready-made, so there's nothing to build by hand.
 They're made by `shortcuts/make_shortcuts.py` and have to be signed on a Mac before an iPhone will add them:
 
 1. On the Mac, get the `shortcuts` folder from this repo (clone or download it) and, inside it, run
-   `python3 make_shortcuts.py YOUR-USERNAME` (add your data repo's name after it if it isn't `jarvis-data`). Then sign both
+   `python3 make_shortcuts.py YOUR-USERNAME` (add your data repo's name after it if it isn't `jarvis-data`). Then sign them
    (`shortcuts sign` won't take the text version of the file, so convert it first):
    ```
-   for n in "Save to Jarvis" "Add to Jarvis"; do
+   for n in "Save to Jarvis" "Add to Jarvis" "Jarvis remind me" "Jarvis done" "Get me Jarvis"; do
      plutil -convert binary1 -o "$n.wflow" "$n.plist"
      shortcuts sign --mode anyone --input "$n.wflow" --output "$n.shortcut"
    done
    ```
 2. On the iPhone, delete any older Shortcut with the same name. In Jarvis → **Settings**, tap **Authorization value** to copy your key.
-3. AirDrop both `.shortcut` files to the iPhone, tap **Add Shortcut**, and paste the key when asked.
+3. AirDrop the `.shortcut` files to the iPhone, tap **Add Shortcut**, and paste the key when asked.
 
 Now say **"Hey Siri, Add to Jarvis"**, then the items, e.g. *"eggs, bread and bin bags"*. It shows up in Jarvis within about 30 seconds.
 With no signal, Siri shows an "offline" error, but what you said is kept (in *Jarvis waiting.txt* in the Shortcuts folder of iCloud Drive) and goes up the next time you use "Add to Jarvis" with signal (not by itself). This needs iCloud Drive turned on for Shortcuts.
 
 In Instagram: **Share** (paper plane) → **More** / **Share to…** → **Save to Jarvis**. It finds the link in whatever is shared
 (falling back to a copied link), and the recipe appears in Jarvis in 2 to 4 minutes. If anything goes wrong it shows what GitHub said.
+
+### Reminders ("Jarvis remind me" and "Jarvis done")
+
+Once, first: in Apple's **Reminders** app, tap **Add List** and make a list called exactly **Jarvis**.
+
+On a web page: **Share → Jarvis remind me** (or just say **"Hey Siri, Jarvis remind me"**). Say what it's for and pick the day.
+You get one main reminder in the Jarvis list (flagged, with the link), with nudges tucked under it: 2 days before and the day
+before at 9 AM, on the day at 9 AM, 1 PM and 4 PM, then every day at midday for two weeks. It also shows in Jarvis's **Reminders** tab.
+
+When it's done, say **"Hey Siri, Jarvis done"** and pick it, or tap **Done** in the Reminders tab (that opens the Shortcuts app
+for a moment). Either way every nudge for it stops. The alerts come from the Reminders app: a home-screen web app can't send its own.
+
+### "Get me Jarvis" (optional)
+
+Siri can't open a home-screen web app, so "Hey Siri, get me Jarvis" opens Jarvis in **Safari** instead. Connect that Safari copy
+once: in the home-screen Jarvis go to **Settings** and tap **Authorization value** to copy your key, then in Safari tap
+**Connect Jarvis**, paste it into **GitHub token** and tap **Save and connect**. It shows the same lists.
+Safari may forget the key if you don't open Jarvis there for about a week; just paste it again.
+
+**Already set up before reminders existed?** Copy `data-repo/.github/workflows/reminders.yml` into the same folder of your
+data repo, or "Jarvis remind me" will say it didn't reach the Jarvis app.
 
 **YouTube:** YouTube blocks GitHub's computers, so YouTube links usually fail. For now, screen-record the video (or the part with the recipe) and use "Send video to Jarvis".
 

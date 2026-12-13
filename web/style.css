@@ -165,6 +165,11 @@ svg.friend.title-friend { width: 46px; height: 51px; }
 .day.today .list li:first-child { box-shadow: 0 0 0 2px #ffd23f, 0 0 18px rgba(255,210,63,.5); }
 .day.today h2 { color: var(--accent-dark); }
 @media (prefers-color-scheme: dark) { .day.today h2 { color: var(--accent); } }
+.reminder .when { font-size: 13px; font-weight: 800; color: var(--muted); width: 78px; flex: none; }
+.reminder.late .when { color: var(--danger); }
+.reminder .label { flex: 1; display: flex; flex-direction: column; gap: 2px; font-weight: 700; }
+.reminder .openlink { font-size: 14px; font-weight: 700; color: var(--accent); }
+.reminder.done .label { text-decoration: line-through; color: var(--muted); }
 .meal .mealtype { font-size: 13px; font-weight: 800; color: var(--muted); width: 74px; flex: none; }
 .meal .label { flex: 1; font-weight: 700; }
 .meal .label[data-action] { color: var(--accent); cursor: pointer; }
@@ -181,7 +186,7 @@ svg.friend.title-friend { width: 46px; height: 51px; }
   border-radius: 26px 26px 0 0; box-shadow: 0 -4px 20px rgba(209,47,122,.12);
   padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); z-index: 5;
 }
-.tabbar a { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; color: var(--muted); text-decoration: none; min-width: 70px; }
+.tabbar a { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; color: var(--muted); text-decoration: none; min-width: 60px; }
 .tabbar svg { width: 30px; height: 30px; padding: 3px; border-radius: 11px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .tabbar svg .in { fill: currentColor; stroke: none; }
 .tabbar a.active { color: var(--accent); }

@@ -1,0 +1,43 @@
+name: Reminders
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "add or done"
+        required: true
+        default: add
+      title:
+        description: "What the reminder is for"
+        required: true
+      date:
+        description: "The day, as 2027-01-06 (for add)"
+        required: false
+      url:
+        description: "A link to keep with it (optional)"
+        required: false
+
+permissions:
+  contents: write
+
+# No concurrency group (see add-items.yml): overlapping runs are safe because
+# each save re-reads the file and retries if another run saved first.
+
+jobs:
+  reminder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.JARVIS_CODE_REPO || format('{0}/jarvis', github.repository_owner) }}
+          path: .jarvis-code
+      - name: Save reminder
+        env:
+          ACTION: ${{ inputs.action }}
+          TITLE: ${{ inputs.title }}
+          DATE: ${{ inputs.date }}
+          URL: ${{ inputs.url }}
+          JARVIS_DATA_DIR: ${{ github.workspace }}
+        run: python3 .jarvis-code/pipeline/reminders.py
