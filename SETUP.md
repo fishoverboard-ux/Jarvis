@@ -66,7 +66,7 @@ for a moment). Either way every nudge for it stops. The alerts come from the Rem
 
 Siri can't open a home-screen web app, so "Hey Siri, get me Jarvis" opens Jarvis in **Safari** instead. Connect that Safari copy
 once: in the home-screen Jarvis go to **Settings** and tap **Authorization value** to copy your key, then in Safari tap
-**Connect Jarvis**, paste it into the token box and tap **Save and connect**. It shows the same lists.
+**Connect Jarvis**, paste it into **GitHub token** and tap **Save and connect**. It shows the same lists.
 Safari may forget the key if you don't open Jarvis there for about a week; just paste it again.
 
 **Already set up before reminders existed?** Copy `data-repo/.github/workflows/reminders.yml` into the same folder of your

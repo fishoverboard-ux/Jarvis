@@ -332,20 +332,27 @@ def jarvis_done(base):
     or by the Done button in Jarvis, which passes the reminder's title as text."""
     token = text_action("Bearer ")
     given = text_action(SHORTCUT_INPUT)
-    # The exact title (from the app's Done button). Nothing matches when run by Siri with no input.
+    # The exact title (from the app's Done button). Run by Siri with no input, search for a title no
+    # reminder has, rather than an empty one (which might be read as "any title").
+    wanted, wanted_end = if_block(100, out(given, "Text"), [text_action(out(given, "Text"))],
+                                  [text_action("(no title given to Jarvis done)")])
     by_title = reminder_filter([IN_JARVIS_LIST, NOT_DONE, MAIN_ONE,
                                 {"Operator": 4, "Property": "Title", "Removable": True,
-                                 "Values": {"String": text(out(given, "Text"))}}])
+                                 "Values": {"String": text(out(wanted_end, "If Result"))}}])
     keep = action("getvariable", WFVariable=var(out(by_title, "Reminders")))
     everything = reminder_filter([IN_JARVIS_LIST, NOT_DONE, MAIN_ONE])
     none_left, _ = if_block(101, out(everything, "Reminders"), [
         action("showresult", Text=text("You’re all done. Nothing to tick off.")),
         action("exit"),
     ])
+    not_found, _ = if_block(100, out(given, "Text"), [
+        action("showresult", Text=text("I couldn’t find “", out(given, "Text"),
+                                       "”. It may already be ticked off. Pick one, or tap Cancel.")),
+    ])
     choose = action("choosefromlist", WFInput=var(out(everything, "Reminders")),
                     WFChooseFromListActionPrompt="Which one is done?")
     # No exact match (or no input): pick from the list instead.
-    pick, pick_end = if_block(100, out(by_title, "Reminders"), [keep], [everything] + none_left + [choose])
+    pick, pick_end = if_block(100, out(by_title, "Reminders"), [keep], [everything] + none_left + not_found + [choose])
     loop_group = uid()
     subtasks = reminder_filter([NOT_DONE], input_ref=prop(REPEAT_ITEM, "Subtasks"))
     loop = [
@@ -360,7 +367,7 @@ def jarvis_done(base):
         action("showresult", Text=text("Ticked off: ", prop(REPEAT_ITEM, "Title"))),
         action("repeat.each", GroupingIdentifier=loop_group, WFControlFlowMode=2),
     ]
-    return shortcut([token, given, by_title] + pick + loop, 0, ["WFStringContentItem"], [], 59690, 4251333119)
+    return shortcut([token, given] + wanted + [by_title] + pick + loop, 0, ["WFStringContentItem"], [], 59690, 4251333119)
 
 
 def get_me_jarvis(owner):
