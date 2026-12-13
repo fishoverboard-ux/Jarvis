@@ -45,6 +45,7 @@ They're made by `shortcuts/make_shortcuts.py` and have to be signed on a Mac bef
 3. AirDrop both `.shortcut` files to the iPhone, tap **Add Shortcut**, and paste the key when asked.
 
 Now say **"Hey Siri, Add to Jarvis"**, then the items, e.g. *"eggs, bread and bin bags"*. It shows up in Jarvis within about 30 seconds.
+With no signal, Siri shows an "offline" error, but what you said is kept (in *Jarvis waiting.txt* in the Shortcuts folder of iCloud Drive) and goes up with your next add.
 
 In Instagram: **Share** (paper plane) → **More** / **Share to…** → **Save to Jarvis**. It finds the link in whatever is shared
 (falling back to a copied link), and the recipe appears in Jarvis in 2 to 4 minutes. If anything goes wrong it shows what GitHub said.
