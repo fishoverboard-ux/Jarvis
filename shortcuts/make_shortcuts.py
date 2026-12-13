@@ -184,18 +184,31 @@ def save_to_jarvis(base):
     return shortcut(actions, 0, ALL_INPUT_TYPES, ["ActionExtension"], 59511, 4282601983)
 
 
+WAITING = "Jarvis waiting.txt"  # in the Shortcuts folder in iCloud Drive (no subfolder to create)
+
+
 def add_to_jarvis(base):
+    """Siri: "Add to Jarvis". Whatever is said is written to a small file first, then everything in
+    that file is sent. With no signal the send fails (Shortcuts shows its own "offline" error) but the
+    words stay in the file, so they go up with the next add that has signal. The file is emptied only
+    after GitHub accepts the request."""
     token = text_action("Bearer ")
     ask = action("ask", WFAskActionPrompt="What would you like to add?", WFInputType="Text")
     said = out(ask, "Provided Input")
-    post = post_dispatch(f"{base}/actions/workflows/add-items.yml/dispatches", token, [("items", (said,))])
+    keep = action("file.append", WFFilePath=WAITING, WFInput=text(said, "\n"), WFAppendFileWriteMode="Append")
+    waiting = action("documentpicker.open", WFGetFilePath=WAITING, WFFileErrorIfNotFound=False, WFShowFilePicker=False)
+    everything = text_action(out(waiting, "File"))
+    post = post_dispatch(f"{base}/actions/workflows/add-items.yml/dispatches", token, [("items", (out(everything, "Text"),))])
     err = error_check(post)
     report, _ = if_block(99, out(err, "Text"), [
-        action("showresult", Text=text("Sorry, Jarvis couldn't add that. GitHub said: ", out(err, "Text"))),
+        action("showresult", Text=text("Jarvis will try again next time. GitHub said: ", out(err, "Text"))),
     ], contains='message', else_actions=[
-        action("showresult", Text=text("Added ", said, " to your list.")),
+        # Empty the waiting file (a single space: the shopping list ignores blanks).
+        action("documentpicker.save", WFInput=text(" "), WFFileDestinationPath=WAITING,
+               WFSaveFileOverwrite=True, WFAskWhereToSave=False),
+        action("showresult", Text=text("Added to your list: ", out(everything, "Text"))),
     ])
-    return shortcut([token, ask, post, err] + report, 0, [], [], 59446, 4251333119)
+    return shortcut([token, ask, keep, waiting, everything, post, err] + report, 0, [], [], 59446, 4251333119)
 
 
 def main():
