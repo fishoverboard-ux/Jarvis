@@ -206,7 +206,7 @@ def add_to_jarvis(base):
         # Empty the waiting file (a single space: the shopping list ignores blanks).
         action("documentpicker.save", WFInput=text(" "), WFFileDestinationPath=WAITING,
                WFSaveFileOverwrite=True, WFAskWhereToSave=False),
-        action("showresult", Text=text("Added ", said, " to your list.")),
+        action("showresult", Text=text("Added to your list: ", out(everything, "Text"))),
     ])
     return shortcut([token, ask, keep, waiting, everything, post, err] + report, 0, [], [], 59446, 4251333119)
 

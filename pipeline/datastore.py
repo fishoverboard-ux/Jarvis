@@ -123,8 +123,19 @@ def clean(name):
     return t[:1].upper() + t[1:] if t else ""
 
 
+def _recent(iso, minutes):
+    try:
+        t = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return False
+    return (datetime.now(timezone.utc) - t).total_seconds() < minutes * 60
+
+
 def add_items(data, names, note=None):
-    have = {i["name"].strip().lower() for i in data["items"] if not i.get("done")}
+    # Skip names already on the list, and ones added in the last hour even if ticked off since:
+    # the Siri Shortcut re-sends anything it couldn't confirm, so the same words can arrive twice.
+    have = {i["name"].strip().lower() for i in data["items"]
+            if not i.get("done") or _recent(i.get("addedAt"), 60)}
     added = []
     for raw in names:
         name = clean(raw)
