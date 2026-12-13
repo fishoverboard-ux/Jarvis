@@ -32,7 +32,7 @@ export function getSettings() {
 }
 
 export function saveSettings(s) {
-  localStorage.setItem('jarvis.settings', JSON.stringify({ owner: s.owner.trim(), repo: s.repo.trim(), token: s.token.trim() }));
+  localStorage.setItem('jarvis.settings', JSON.stringify({ owner: s.owner.trim(), repo: s.repo.trim(), token: s.token.trim().replace(/^Bearer\s+/i, '') }));
 }
 
 export const isConfigured = () => { const s = getSettings(); return !!(s.owner && s.repo && s.token); };

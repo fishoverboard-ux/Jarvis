@@ -2,7 +2,7 @@
 
   python3 shortcuts/make_shortcuts.py OWNER [DATA_REPO]
 
-Writes shortcuts/Save to Jarvis.plist, Add to Jarvis.plist, Jarvis remind me.plist and Jarvis done.plist. On a Mac, convert and sign each one
+Writes shortcuts/Save to Jarvis.plist, Add to Jarvis.plist, Jarvis remind me.plist, Jarvis done.plist and Get me Jarvis.plist. On a Mac, convert and sign each one
 (shortcuts sign won't take the XML version):
   plutil -convert binary1 -o "Save to Jarvis.wflow" "Save to Jarvis.plist"
   shortcuts sign --mode anyone --input "Save to Jarvis.wflow" --output "Save to Jarvis.shortcut"
@@ -332,9 +332,11 @@ def jarvis_done(base):
     or by the Done button in Jarvis, which passes the reminder's title as text."""
     token = text_action("Bearer ")
     given = text_action(SHORTCUT_INPUT)
+    # The exact title (from the app's Done button). Nothing matches when run by Siri with no input.
     by_title = reminder_filter([IN_JARVIS_LIST, NOT_DONE, MAIN_ONE,
-                                {"Operator": 99, "Property": "Title", "Removable": True,
+                                {"Operator": 4, "Property": "Title", "Removable": True,
                                  "Values": {"String": text(out(given, "Text"))}}])
+    keep = action("getvariable", WFVariable=var(out(by_title, "Reminders")))
     everything = reminder_filter([IN_JARVIS_LIST, NOT_DONE, MAIN_ONE])
     none_left, _ = if_block(101, out(everything, "Reminders"), [
         action("showresult", Text=text("You’re all done. Nothing to tick off.")),
@@ -342,12 +344,8 @@ def jarvis_done(base):
     ])
     choose = action("choosefromlist", WFInput=var(out(everything, "Reminders")),
                     WFChooseFromListActionPrompt="Which one is done?")
-    pick, pick_end = if_block(100, out(given, "Text"), [by_title], [everything] + none_left + [choose])
-    missing, _ = if_block(101, out(pick_end, "If Result"), [
-        action("showresult", Text=text("I couldn’t find “", out(given, "Text"),
-                                       "” in your Jarvis reminders. It may already be ticked off.")),
-        action("exit"),
-    ])
+    # No exact match (or no input): pick from the list instead.
+    pick, pick_end = if_block(100, out(by_title, "Reminders"), [keep], [everything] + none_left + [choose])
     loop_group = uid()
     subtasks = reminder_filter([NOT_DONE], input_ref=prop(REPEAT_ITEM, "Subtasks"))
     loop = [
@@ -362,7 +360,7 @@ def jarvis_done(base):
         action("showresult", Text=text("Ticked off: ", prop(REPEAT_ITEM, "Title"))),
         action("repeat.each", GroupingIdentifier=loop_group, WFControlFlowMode=2),
     ]
-    return shortcut([token, given] + pick + missing + loop, 0, ["WFStringContentItem"], [], 59690, 4251333119)
+    return shortcut([token, given, by_title] + pick + loop, 0, ["WFStringContentItem"], [], 59690, 4251333119)
 
 
 def get_me_jarvis(owner):
