@@ -8,12 +8,14 @@ export const FILES = {
   shopping: 'data/shopping.json',
   recipes: 'data/recipes.json',
   plan: 'data/plan.json',
+  reminders: 'data/reminders.json',
 };
 
 const DEFAULTS = {
   shopping: { version: 1, items: [] },
   recipes: { version: 1, recipes: [] },
   plan: { version: 1, meals: [] },
+  reminders: { version: 1, reminders: [] },
 };
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -241,12 +243,19 @@ const REDUCERS = {
   // plan
   mealAdd(d, op) { if (!d.meals.some((m) => m.id === op.meal.id)) d.meals.push(op.meal); },
   mealDelete(d, op) { d.meals = d.meals.filter((m) => m.id !== op.id); },
+  // reminders (added by the "Jarvis remind me" Shortcut)
+  reminderDone(d, op) {
+    const r = d.reminders.find((x) => x.id === op.id);
+    if (r) { r.done = op.done; r.doneAt = op.done ? op.at : null; }
+  },
+  reminderDelete(d, op) { d.reminders = d.reminders.filter((r) => r.id !== op.id); },
 };
 
 const FILE_OF = {
   addItems: 'shopping', toggleItem: 'shopping', renameItem: 'shopping', deleteItems: 'shopping',
   recipeUpsert: 'recipes', recipeStart: 'recipes', recipeFail: 'recipes', recipeDelete: 'recipes',
   mealAdd: 'plan', mealDelete: 'plan',
+  reminderDone: 'reminders', reminderDelete: 'reminders',
 };
 
 function apply(data, ops) {
@@ -346,7 +355,7 @@ function scheduleSync(delay = 400) {
   syncTimer = setTimeout(sync, delay);
 }
 
-const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan' };
+const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan', reminders: 'Update reminders' };
 
 // Only one save runs at a time. If something changes while a save is
 // running, it goes up straight after, and anyone waiting on sync() waits
