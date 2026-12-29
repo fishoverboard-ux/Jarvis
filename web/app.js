@@ -646,7 +646,7 @@ function noteSheet(jobId, note = null) {
 // Until a section is picked by hand, it follows what's in the box.
 function guessNoteSection(form) {
   if (form.dataset.note || form.dataset.picked) return;
-  form.section.value = notes.guessSection(notes.readPasted(form.text.value).urls[0]);
+  form.section.value = notes.guessSection(notes.readPasted(form.text.value).links[0]?.url);
 }
 
 function newRecipeSheet(prefill = '') {
@@ -804,7 +804,7 @@ const actions = {
     if (!job) return;
     const kept = notes.notesOf(job).length;
     if (!confirm(`Remove “${job.title}”${kept ? ` and the ${kept === 1 ? 'link or note' : `${kept} links and notes`} in it` : ''}?`)) return;
-    store.change({ type: 'jobRemove', id: job.id, done: !!job.done });
+    store.change({ type: 'jobRemove', id: job.id, done: !!job.done, noteIds: notes.notesOf(job).map((n) => n.id) });
     go('#/apartment');
   },
   'jobs-tidy'() { store.change({ type: 'jobsTidy', ids: store.state('apartment').jobs.filter((j) => j.done).map((j) => j.id) }); },
@@ -1073,13 +1073,19 @@ const forms = {
       closeSheet();
       return;
     }
-    const { urls, text } = notes.readPasted(form.text.value);
+    const { links, text } = notes.readPasted(form.text.value);
     const name = form.name.value.trim();
-    if (!urls.length && !text) { toast('Paste a link or type a note first'); return; }
-    // Several links at once are kept as several entries; words pasted with a link become its name.
-    const items = urls.length ? urls.map((url, i) => ({ url, text: i ? '' : (name || text).slice(0, 200) })) : [{ url: null, text: [name, text].filter(Boolean).join('\n') }];
+    if (!links.length && !text) { toast('Paste a link or type a note first'); return; }
+    const items = links.map((l) => ({ ...l }));
+    const words = [text];
+    if (name && links.length) {
+      if (items[0].text) words.unshift(items[0].text); // the typed name wins, and the pasted words become a note
+      items[0].text = name;
+    } else words.unshift(name);
+    const left = words.filter(Boolean).join('\n');
+    if (left) items.push({ url: null, text: left });
     items.forEach((it) => {
-      const own = form.dataset.picked || !it.url ? section : notes.guessSection(it.url);
+      const own = form.dataset.picked || (!it.url && !links.length) ? section : notes.guessSection(it.url);
       store.change({ type: 'noteAdd', id, note: { id: store.newId(), ...it, section: own } });
     });
     closeSheet();

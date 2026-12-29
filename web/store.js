@@ -331,6 +331,8 @@ const REDUCERS = {
   jobRemove(d, op) {
     const j = d.jobs.find((x) => x.id === op.id);
     if (!j || !!j.done !== op.done) return; // ticked or unticked elsewhere in the meantime
+    // Something kept in it from another phone, that wasn't showing when it was removed: leave it.
+    if (!j.done && (j.notes || []).some((n) => !(op.noteIds || []).includes(n.id))) return;
     if (j.done) j.hidden = true; else d.jobs = d.jobs.filter((x) => x !== j);
   },
   // Links and notes inside a job.

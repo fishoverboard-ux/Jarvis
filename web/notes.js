@@ -47,19 +47,46 @@ export function nameFor(url) {
   return name ? name[0].toUpperCase() + name.slice(1) : siteName(url);
 }
 
-// Takes whatever was pasted or typed apart into links and the words around them.
-export function readPasted(text) {
+// A link, with or without the https:// (then it needs a / so "B.com" in a sentence isn't one).
+const LINK = /(?:https?:\/\/|\bwww\.|\b(?:[a-z0-9-]+\.)+(?:com|co\.uk|be|org|net|tv|uk)\/)(?:(?!https?:\/\/)[^\s<>"“”‘’])+/gi;
+const count = (text, c) => text.split(c).length - 1;
+
+function readLine(line) {
   const urls = [];
-  const rest = String(text || '').replace(/(?:https?:\/\/|\bwww\.)[^\s<>"]+/gi, (m) => {
-    const tail = /[.,;:!?]+$/.exec(m)?.[0] || '';
-    let link = m.slice(0, m.length - tail.length);
-    if (link.endsWith(')') && !link.includes('(')) link = link.slice(0, -1);
+  const words = line.replace(LINK, (m) => {
+    let link = m;
+    for (;;) {
+      if (/[.,;:!?'*]$/.test(link) || (link.endsWith(')') && count(link, ')') > count(link, '('))) link = link.slice(0, -1);
+      else break;
+    }
     const url = /^https?:/i.test(link) ? link : `https://${link}`;
     if (!parse(url)) return m;
-    if (!urls.includes(url)) urls.push(url);
-    return ' ';
+    urls.push(url);
+    return ` ${m.slice(link.length)}`;
   });
-  return { urls, text: urls.length ? rest.replace(/\s+/g, ' ').replace(/^[\s:–-]+|[\s:–-]+$/g, '') : rest.trim() };
+  return { urls, words: urls.length ? words.replace(/[“”"()]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s:;,.–-]+|[\s:;,.–-]+$/g, '') : line.trim() };
+}
+
+const NAME_MAX = 200;
+// Takes whatever was pasted or typed apart: links, each with the words beside or just
+// above it as its name, and whatever words are left over. Nothing typed is dropped.
+export function readPasted(text) {
+  const links = [];
+  const spare = [];
+  let above = []; // lines without a link, waiting to see whether one follows
+  const lines = String(text || '').split('\n').map(readLine);
+  const total = new Set(lines.flatMap((l) => l.urls)).size;
+  if (!total) return { links, text: String(text || '').trim() };
+  for (const { urls, words } of lines) {
+    if (!urls.length) { if (words) above.push(words); continue; }
+    const fresh = urls.filter((u, i) => urls.indexOf(u) === i && !links.some((l) => l.url === u));
+    const name = words || above.pop() || '';
+    spare.push(...above);
+    above = [];
+    if (fresh.length === 1 && name.length <= NAME_MAX) links.push({ url: fresh[0], text: name });
+    else { links.push(...fresh.map((url) => ({ url, text: '' }))); if (name) spare.push(name); }
+  }
+  return { links, text: [...spare, ...above].join('\n') };
 }
 
 export const notesOf = (job) => (Array.isArray(job?.notes) ? job.notes : []);
