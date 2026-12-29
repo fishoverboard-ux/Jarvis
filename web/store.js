@@ -9,6 +9,7 @@ export const FILES = {
   recipes: 'data/recipes.json',
   plan: 'data/plan.json',
   reminders: 'data/reminders.json',
+  apartment: 'data/apartment.json', // jobs around the apartment
   // Choices are read first: the workflow writes the calendar first, so a new event is never missing from both.
   choices: 'data/calendar-choices.json',
   calendar: 'data/calendar.json', // written by the calendar workflow, only read here
@@ -19,6 +20,7 @@ const DEFAULTS = {
   recipes: { version: 1, recipes: [] },
   plan: { version: 1, meals: [] },
   reminders: { version: 1, reminders: [] },
+  apartment: { version: 1, jobs: [] },
   calendar: { version: 1, updatedAt: null, problem: null, calendar: null, events: [] },
   choices: { version: 1, away: {}, add: [] },
 };
@@ -232,6 +234,10 @@ export function splitItems(text) {
   return t.split(',').map(cleanItem).filter(Boolean);
 }
 
+export const cleanJob = (text) => { const t = String(text || '').trim().replace(/\s+/g, ' '); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
+// The same job still waiting to be done, if there is one.
+export const openJob = (d, title) => d.jobs.find((j) => !j.done && shoppingKey(j.title) === shoppingKey(cleanJob(title)));
+
 const REDUCERS = {
   // shopping
   addItems(d, op) {
@@ -305,6 +311,30 @@ const REDUCERS = {
     if (r) { r.done = op.done; r.doneAt = op.done ? op.at : null; }
   },
   reminderDelete(d, op) { d.reminders = d.reminders.filter((r) => r.id !== op.id); },
+  // apartment: jobs to do. Finished ones are only ever hidden, because the furniture
+  // in the little apartment is worked out from them.
+  jobAdd(d, op) {
+    const title = cleanJob(op.job.title);
+    // Not matched by title here: dropping one would also lose a tick made to it while offline.
+    if (!title || d.jobs.some((j) => j.id === op.job.id)) return;
+    d.jobs.push({ id: op.job.id, title, room: null, done: false, addedAt: op.at, doneAt: null });
+  },
+  jobDone(d, op) {
+    const j = d.jobs.find((x) => x.id === op.id);
+    if (j && j.done !== op.done) { j.done = op.done; j.doneAt = op.done ? op.at : null; if (!op.done) delete j.hidden; }
+  },
+  jobSave(d, op) {
+    const j = d.jobs.find((x) => x.id === op.id);
+    // Only what was changed is in op, so an edit never undoes someone else's.
+    if (j) Object.assign(j, op.title && { title: op.title }, op.room && { room: op.room });
+  },
+  jobRemove(d, op) {
+    const j = d.jobs.find((x) => x.id === op.id);
+    if (!j || !!j.done !== op.done) return; // ticked or unticked elsewhere in the meantime
+    if (j.done) j.hidden = true; else d.jobs = d.jobs.filter((x) => x !== j);
+  },
+  // Skips any that have been unticked elsewhere in the meantime.
+  jobsTidy(d, op) { const ids = new Set(op.ids); d.jobs.forEach((j) => { if (j.done && ids.has(j.id)) j.hidden = true; }); },
   // calendar: which events mean being away, and new events on their way to Google
   calAway(d, op) { d.away[op.id] = op.away; },
   calAdd(d, op) { if (!d.add.some((e) => e.id === op.event.id)) d.add.push({ ...op.event, at: op.at }); },
@@ -318,6 +348,7 @@ const FILE_OF = {
   recipeUpsert: 'recipes', recipeStart: 'recipes', recipeFail: 'recipes', recipeDelete: 'recipes',
   mealAdd: 'plan', mealDelete: 'plan',
   reminderDone: 'reminders', reminderDelete: 'reminders',
+  jobAdd: 'apartment', jobDone: 'apartment', jobSave: 'apartment', jobRemove: 'apartment', jobsTidy: 'apartment',
   calAway: 'choices', calAdd: 'choices', calRetry: 'choices', calCancel: 'choices',
 };
 
@@ -418,7 +449,7 @@ function scheduleSync(delay = 400) {
   syncTimer = setTimeout(sync, delay);
 }
 
-const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan', reminders: 'Update reminders', choices: 'Update calendar choices' };
+const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan', reminders: 'Update reminders', apartment: 'Update apartment jobs', choices: 'Update calendar choices' };
 
 // Only one save runs at a time. If something changes while a save is
 // running, it goes up straight after, and anyone waiting on sync() waits

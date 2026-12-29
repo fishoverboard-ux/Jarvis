@@ -42,7 +42,7 @@ They're made by `shortcuts/make_shortcuts.py` and have to be signed on a Mac bef
      shortcuts sign --mode anyone --input "$n.wflow" --output "$n.shortcut"
    done
    ```
-2. On the iPhone, delete any older Shortcut with the same name. In Jarvis → **Settings**, tap **Authorization value** to copy your key.
+2. On the iPhone, delete any older Shortcut with the same name. In Jarvis → **Settings** (the cog at the top of Shopping), tap **Authorization value** to copy your key.
 3. AirDrop the `.shortcut` files to the iPhone, tap **Add Shortcut**, and paste the key when asked.
 
 Now say **"Hey Siri, Add to Jarvis"**, then the items, e.g. *"eggs, bread and bin bags"*. It shows up in Jarvis within about 30 seconds.
@@ -83,7 +83,7 @@ It can't change or delete events: do that in Google Calendar. To unlink it, dele
 ### "Get me Jarvis" (optional)
 
 Siri can't open a home-screen web app, so "Hey Siri, get me Jarvis" opens Jarvis in **Safari** instead. Connect that Safari copy
-once: in the home-screen Jarvis go to **Settings** and tap **Authorization value** to copy your key, then in Safari tap
+once: in the home-screen Jarvis go to **Settings** (the cog at the top of Shopping) and tap **Authorization value** to copy your key, then in Safari tap
 **Connect Jarvis**, paste it into **GitHub token** and tap **Save and connect**. It shows the same lists.
 Safari may forget the key if you don't open Jarvis there for about a week; just paste it again.
 
