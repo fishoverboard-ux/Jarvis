@@ -9,6 +9,9 @@ export const FILES = {
   recipes: 'data/recipes.json',
   plan: 'data/plan.json',
   reminders: 'data/reminders.json',
+  // Choices are read first: the workflow writes the calendar first, so a new event is never missing from both.
+  choices: 'data/calendar-choices.json',
+  calendar: 'data/calendar.json', // written by the calendar workflow, only read here
 };
 
 const DEFAULTS = {
@@ -16,6 +19,8 @@ const DEFAULTS = {
   recipes: { version: 1, recipes: [] },
   plan: { version: 1, meals: [] },
   reminders: { version: 1, reminders: [] },
+  calendar: { version: 1, updatedAt: null, problem: null, calendar: null, events: [] },
+  choices: { version: 1, away: {}, add: [] },
 };
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -300,6 +305,11 @@ const REDUCERS = {
     if (r) { r.done = op.done; r.doneAt = op.done ? op.at : null; }
   },
   reminderDelete(d, op) { d.reminders = d.reminders.filter((r) => r.id !== op.id); },
+  // calendar: which events mean being away, and new events on their way to Google
+  calAway(d, op) { d.away[op.id] = op.away; },
+  calAdd(d, op) { if (!d.add.some((e) => e.id === op.event.id)) d.add.push({ ...op.event, at: op.at }); },
+  calRetry(d, op) { const e = d.add.find((x) => x.id === op.id); if (e) { delete e.error; delete e.tries; e.at = op.at; } },
+  calCancel(d, op) { d.add = d.add.filter((e) => e.id !== op.id); },
 };
 
 const FILE_OF = {
@@ -308,6 +318,7 @@ const FILE_OF = {
   recipeUpsert: 'recipes', recipeStart: 'recipes', recipeFail: 'recipes', recipeDelete: 'recipes',
   mealAdd: 'plan', mealDelete: 'plan',
   reminderDone: 'reminders', reminderDelete: 'reminders',
+  calAway: 'choices', calAdd: 'choices', calRetry: 'choices', calCancel: 'choices',
 };
 
 function apply(data, ops) {
@@ -407,7 +418,7 @@ function scheduleSync(delay = 400) {
   syncTimer = setTimeout(sync, delay);
 }
 
-const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan', reminders: 'Update reminders' };
+const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan', reminders: 'Update reminders', choices: 'Update calendar choices' };
 
 // Only one save runs at a time. If something changes while a save is
 // running, it goes up straight after, and anyone waiting on sync() waits
@@ -479,6 +490,30 @@ async function runSync() {
     notify();
   }
 }
+
+// Asks GitHub to check Google Calendar: soon when a new event is waiting to go,
+// otherwise at most once an hour. It also runs by itself a few times a day.
+let asking = false;
+// Only fresh ones count, so an event that's stuck doesn't keep GitHub busy.
+export const newEventsWaiting = () => (remote.choices?.add || []).some((e) => !e.error && Date.now() - Date.parse(e.at) < 12 * 60000);
+export async function checkCalendar() {
+  if (asking || !isConfigured() || !remote.calendar?.updatedAt || queue.some((op) => op.type === 'calAdd' || op.type === 'calRetry')) return;
+  const waiting = !remote.calendar.problem && newEventsWaiting();
+  const last = Number(localStorage.getItem('jarvis.calendarAsked') || 0);
+  if (Date.now() - last < (waiting ? 3 : 60) * 60000) return;
+  asking = true;
+  localStorage.setItem('jarvis.calendarAsked', String(Date.now()));
+  try {
+    await api('actions/workflows/calendar.yml/dispatches', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ref: 'main' }),
+    });
+  } catch { calendarSoon(); /* offline: asked again after the next save or check */ }
+  asking = false;
+}
+// A new event shouldn't wait out the time since the last check.
+export function calendarSoon() { localStorage.removeItem('jarvis.calendarAsked'); }
 
 window.addEventListener('online', () => scheduleSync(100));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleSync(100); });
