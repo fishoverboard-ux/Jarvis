@@ -184,6 +184,37 @@ export async function imageURL(path) {
 
 function shoppingKey(name) { return name.trim().toLowerCase(); }
 
+// Several shopping lists share data/shopping.json: "lists" names them and each item's
+// "list" says which one it is on. An item with no list (from before there were lists, or
+// from Siri), or one whose list has since been removed, is on the main list, so no item
+// is ever hidden. pipeline/datastore.py follows the same rule.
+export const MAIN_LIST = 'big';
+// Used until the first change to the lists saves them in the file.
+const STARTING_LISTS = [
+  { id: MAIN_LIST, name: 'Big shop' },
+  { id: 'little', name: 'Little shop' },
+  { id: 'toiletries', name: 'Toiletries' },
+];
+
+export function shoppingLists(d) {
+  const lists = Array.isArray(d.lists) && d.lists.length ? d.lists : STARTING_LISTS;
+  return lists.some((l) => l.id === MAIN_LIST) ? lists : [STARTING_LISTS[0], ...lists];
+}
+const knownList = (d, id) => (shoppingLists(d).some((l) => l.id === id) ? id : MAIN_LIST);
+export const itemsOn = (d, listId) => d.items.filter((i) => knownList(d, i.list) === listId);
+
+// The same thing already to buy on that list, if the two can become one without losing a "for …" note.
+export function twinOn(d, listId, item, name = item.name) {
+  if (item.done) return null;
+  const same = itemsOn(d, listId).find((i) => i.id !== item.id && !i.done && shoppingKey(i.name) === shoppingKey(name));
+  return same && (!item.note || item.note === same.note) ? same : null;
+}
+// Merging is decided here, against the newest copy, so an item is only dropped if its twin is really still there.
+function place(d, item, list, name = item.name) {
+  if (twinOn(d, list, item, name)) d.items = d.items.filter((i) => i !== item);
+  else Object.assign(item, { name, list });
+}
+
 export function cleanItem(text) {
   let t = text.trim().replace(/^[.,;:!?\s]+|[.,;:!?\s]+$/g, '');
   for (const p of ['some ', 'a few ', 'more ']) if (t.toLowerCase().startsWith(p)) t = t.slice(p.length);
@@ -199,14 +230,15 @@ export function splitItems(text) {
 const REDUCERS = {
   // shopping
   addItems(d, op) {
-    const have = new Set(d.items.filter((i) => !i.done).map((i) => shoppingKey(i.name)));
+    const list = knownList(d, op.list);
+    const have = new Set(itemsOn(d, list).filter((i) => !i.done).map((i) => shoppingKey(i.name)));
     const ids = new Set(d.items.map((i) => i.id));
     op.items.forEach((it) => {
       const name = cleanItem(it.name);
-      // Skip an item already saved (a save retried after a lost reply) or already on the list.
+      // Skip an item already saved (a save retried after a lost reply) or already on this list.
       if (!name || ids.has(it.id) || have.has(shoppingKey(name))) return;
       have.add(shoppingKey(name));
-      d.items.push({ id: it.id, name, note: it.note || null, done: false, addedAt: op.at, doneAt: null });
+      d.items.push({ id: it.id, name, note: it.note || null, list, done: false, addedAt: op.at, doneAt: null });
     });
   },
   toggleItem(d, op) {
@@ -216,7 +248,26 @@ const REDUCERS = {
   renameItem(d, op) {
     const item = d.items.find((i) => i.id === op.id);
     const name = cleanItem(op.name || '');
-    if (item && name) item.name = name;
+    if (item && name) place(d, item, knownList(d, op.list || item.list), name);
+  },
+  moveItems(d, op) {
+    const ids = new Set(op.ids);
+    const list = knownList(d, op.list);
+    d.items.filter((i) => ids.has(i.id)).forEach((i) => place(d, i, list));
+  },
+  listAdd(d, op) {
+    if (!shoppingLists(d).some((l) => l.id === op.id)) d.lists = [...clone(shoppingLists(d)), { id: op.id, name: op.name }];
+  },
+  listRename(d, op) {
+    d.lists = shoppingLists(d).map((l) => (l.id === op.id ? { ...l, name: op.name } : l));
+  },
+  // Takes only the items that were showing when it was removed (itemIds). Anything added
+  // to it elsewhere in the meantime moves to the main list.
+  listDelete(d, op) {
+    if (op.id === MAIN_LIST) return;
+    const ids = new Set(op.itemIds);
+    d.items = d.items.filter((i) => !(i.list === op.id && ids.has(i.id)));
+    d.lists = clone(shoppingLists(d)).filter((l) => l.id !== op.id);
   },
   deleteItems(d, op) { const ids = new Set(op.ids); d.items = d.items.filter((i) => !ids.has(i.id)); },
   // recipes
@@ -253,6 +304,7 @@ const REDUCERS = {
 
 const FILE_OF = {
   addItems: 'shopping', toggleItem: 'shopping', renameItem: 'shopping', deleteItems: 'shopping',
+  moveItems: 'shopping', listAdd: 'shopping', listRename: 'shopping', listDelete: 'shopping',
   recipeUpsert: 'recipes', recipeStart: 'recipes', recipeFail: 'recipes', recipeDelete: 'recipes',
   mealAdd: 'plan', mealDelete: 'plan',
   reminderDone: 'reminders', reminderDelete: 'reminders',
