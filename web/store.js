@@ -9,8 +9,9 @@ export const FILES = {
   recipes: 'data/recipes.json',
   plan: 'data/plan.json',
   reminders: 'data/reminders.json',
-  calendar: 'data/calendar.json', // written by the calendar workflow, only read here
+  // Choices are read first: the workflow writes the calendar first, so a new event is never missing from both.
   choices: 'data/calendar-choices.json',
+  calendar: 'data/calendar.json', // written by the calendar workflow, only read here
 };
 
 const DEFAULTS = {
@@ -255,8 +256,8 @@ const REDUCERS = {
   reminderDelete(d, op) { d.reminders = d.reminders.filter((r) => r.id !== op.id); },
   // calendar: which events mean being away, and new events on their way to Google
   calAway(d, op) { d.away[op.id] = op.away; },
-  calAdd(d, op) { if (!d.add.some((e) => e.id === op.event.id)) d.add.push(op.event); },
-  calRetry(d, op) { const e = d.add.find((x) => x.id === op.id); if (e) delete e.error; },
+  calAdd(d, op) { if (!d.add.some((e) => e.id === op.event.id)) d.add.push({ ...op.event, at: op.at }); },
+  calRetry(d, op) { const e = d.add.find((x) => x.id === op.id); if (e) { delete e.error; delete e.tries; e.at = op.at; } },
   calCancel(d, op) { d.add = d.add.filter((e) => e.id !== op.id); },
 };
 
@@ -441,20 +442,22 @@ async function runSync() {
 // Asks GitHub to check Google Calendar: soon when a new event is waiting to go,
 // otherwise at most once an hour. It also runs by itself a few times a day.
 let asking = false;
+// Only fresh ones count, so an event that's stuck doesn't keep GitHub busy.
+export const newEventsWaiting = () => (remote.choices?.add || []).some((e) => !e.error && Date.now() - Date.parse(e.at) < 12 * 60000);
 export async function checkCalendar() {
   if (asking || !isConfigured() || !remote.calendar?.updatedAt || queue.some((op) => op.type === 'calAdd' || op.type === 'calRetry')) return;
-  const waiting = (remote.choices?.add || []).some((e) => !e.error);
+  const waiting = !remote.calendar.problem && newEventsWaiting();
   const last = Number(localStorage.getItem('jarvis.calendarAsked') || 0);
   if (Date.now() - last < (waiting ? 3 : 60) * 60000) return;
   asking = true;
+  localStorage.setItem('jarvis.calendarAsked', String(Date.now()));
   try {
-    const res = await api('actions/workflows/calendar.yml/dispatches', {
+    await api('actions/workflows/calendar.yml/dispatches', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ref: 'main' }),
     });
-    if (res.ok) localStorage.setItem('jarvis.calendarAsked', String(Date.now()));
-  } catch { /* offline: asked again after the next save or check */ }
+  } catch { calendarSoon(); /* offline: asked again after the next save or check */ }
   asking = false;
 }
 // A new event shouldn't wait out the time since the last check.

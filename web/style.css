@@ -205,6 +205,7 @@ button.cell.chosen { box-shadow: 0 0 0 2.5px var(--accent) inset; }
 .event .label small.bad { color: var(--danger); }
 .event .when { font-size: 13px; font-weight: 800; color: var(--muted); width: 84px; flex: none; }
 .event[data-action] { cursor: pointer; }
+.awaytoggle { align-self: flex-start; font-size: 13px; padding: 4px 0 0; }
 .event.waiting { opacity: .8; }
 .linked { text-align: center; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .says { display: flex; align-items: flex-end; gap: 12px; margin: 14px 0; text-align: left; }

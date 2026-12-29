@@ -21,7 +21,7 @@ function doPost(e) {
       jarvis: 1,
       calendar: calendar.getId(),
       added: added,
-      events: calendar.getEvents(new Date(ask.from), new Date(ask.to)).filter(wanted).map(describe),
+      events: calendar.getEvents(new Date(ask.from), new Date(ask.to)).map(tryDescribe).filter(Boolean),
     };
   } catch (err) {
     reply = { jarvis: 1, error: String(err) };
@@ -29,8 +29,13 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(reply)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function wanted(event) {
-  return event.getMyStatus() !== CalendarApp.GuestStatus.NO;
+// Leaves out events you've declined, and any Google can't describe, so one odd event never hides the rest.
+function tryDescribe(event) {
+  try {
+    return event.getMyStatus() === CalendarApp.GuestStatus.NO ? null : describe(event);
+  } catch (err) {
+    return null;
+  }
 }
 
 function day(date) {
@@ -54,23 +59,34 @@ function localDay(text) {
   return Utilities.parseDate(text, Session.getScriptTimeZone(), 'yyyy-MM-dd');
 }
 
-// Adds one event. Asking twice for the same one (a retry) adds it once.
+// Adds one event and answers 'ok', or 'retry' if Google was busy.
+// Each one is noted by its id, so asking twice adds it once, even if it has since been moved or deleted.
 function addEvent(calendar, item) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
+    var notes = PropertiesService.getScriptProperties();
+    var note = notes.getProperty(item.id);
+    if (note === 'added') return 'ok';
     var allDay = item.start.length === 10;
     var start = allDay ? localDay(item.start) : new Date(item.start);
     var end = allDay ? localDay(item.end) : new Date(item.end);
-    var already = calendar.getEvents(start, end).some(function (event) { return event.getTag('jarvis') === item.id; });
-    if (!already) {
-      var event = allDay ? calendar.createAllDayEvent(item.title, start, end) : calendar.createEvent(item.title, start, end);
-      event.setTag('jarvis', item.id);
-      if (item.place) event.setLocation(item.place);
+    // An earlier try stopped part way: see whether it got as far as making the event.
+    var made = note === 'trying' && calendar.getEvents(start, end).some(function (event) {
+      if (event.getTitle() !== item.title || event.isAllDayEvent() !== allDay) return false;
+      var begins = allDay ? event.getAllDayStartDate() : event.getStartTime();
+      return begins.getTime() === start.getTime();
+    });
+    if (!made) {
+      notes.setProperty(item.id, 'trying');
+      var options = item.place ? { location: item.place } : {};
+      if (allDay) calendar.createAllDayEvent(item.title, start, end, options);
+      else calendar.createEvent(item.title, start, end, options);
     }
+    notes.setProperty(item.id, 'added');
     return 'ok';
   } catch (err) {
-    return String(err);
+    return 'retry';
   } finally {
     lock.releaseLock();
   }

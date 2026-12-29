@@ -615,7 +615,9 @@ const actions = {
     if (step) {
       const d = cal.dateOf(`${calMonth}-01`);
       d.setMonth(d.getMonth() + step);
-      calMonth = cal.keyOf(d).slice(0, 7);
+      const month = cal.keyOf(d).slice(0, 7);
+      if (!cal.inRange(month)) { toast('Jarvis keeps about a year ahead. Google Calendar has the rest.'); return; }
+      calMonth = month;
     } else { calDay = cal.todayKey(); calMonth = calDay.slice(0, 7); }
     render();
   },
@@ -802,7 +804,7 @@ document.addEventListener('input', (e) => {
 let lastRender = '';
 store.onChange(() => {
   // Avoid re-rendering (and losing typing) when only the save status changed.
-  const key = JSON.stringify([store.state('shopping'), store.state('recipes'), store.state('plan'), store.state('reminders'), store.state('calendar'), store.state('choices')]);
+  const key = JSON.stringify([cal.todayKey(), store.state('shopping'), store.state('recipes'), store.state('plan'), store.state('reminders'), store.state('calendar'), store.state('choices')]);
   if (key !== lastRender) { lastRender = key; if (!sheetRoot.classList.contains('open')) render(); }
   renderStatus();
   if (!store.status.syncing) store.checkCalendar();
@@ -823,7 +825,7 @@ setInterval(() => {
   // Check often while a recipe is being read, and every minute otherwise, so
   // things added by Siri or the Share menu show up without reopening Jarvis.
   ticks++;
-  if (!document.hidden && (ticks % 4 === 0 || store.state('recipes').recipes.some((r) => r.status === 'working' && !isStuck(r)) || store.state('choices').add.some((e) => !e.error))) store.sync();
+  if (!document.hidden && (ticks % 4 === 0 || store.state('recipes').recipes.some((r) => r.status === 'working' && !isStuck(r)) || store.newEventsWaiting())) store.sync();
 }, 15000);
 let ticks = 0;
 
