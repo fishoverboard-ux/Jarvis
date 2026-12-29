@@ -112,7 +112,7 @@ Build this one by hand: open **Shortcuts** → **+** → rename it, then add the
 
 ## 4. Tesco
 
-In Jarvis, tap **Copy list for Claude**, paste it into Claude on your Mac, and ask: *"Add these to my Tesco basket."*
+In Jarvis, open the list you want (say **Big shop**), tap **Copy list for Claude**, paste it into Claude on your Mac, and ask: *"Add these to my Tesco basket."*
 
 ## 5. Import your Instagram saved posts (once)
 

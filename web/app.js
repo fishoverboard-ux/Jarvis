@@ -68,9 +68,9 @@ function isStuck(r) {
   return r.status === 'working' && !Number.isNaN(started) && Date.now() - started > STUCK_AFTER_MS;
 }
 
-function listText(items) {
-  if (!items.length) return 'My shopping list is empty.';
-  return ['My shopping list (from Jarvis):', ...items.map((i) => `- ${i.name}${i.note ? ` (for ${i.note})` : ''}`)].join('\n');
+function listText(name, items) {
+  if (!items.length) return `My “${name}” list is empty.`;
+  return [`My “${name}” list (from Jarvis):`, ...items.map((i) => `- ${i.name}${i.note ? ` (for ${i.note})` : ''}`)].join('\n');
 }
 
 async function copy(text, message) {
@@ -136,6 +136,16 @@ function renderWelcome() {
     </section>`;
 }
 
+// Brings the chosen chip into view sideways only (scrollIntoView would also jump the page to the top).
+function showChip(chips) {
+  const on = chips.querySelector('.chip.on');
+  if (!on) return;
+  const box = chips.getBoundingClientRect();
+  const r = on.getBoundingClientRect();
+  if (r.left < box.left) chips.scrollLeft -= box.left - r.left;
+  else if (r.right > box.right) chips.scrollLeft += r.right - box.right;
+}
+
 // ---- Shopping
 
 let cheering = null;
@@ -150,12 +160,44 @@ function islandFor(items) {
   return `${crew.island({ growth: items.length ? got / items.length : 0, friends, cheer: cheering, label: esc(caption) })}<p class="caption">${esc(caption)}</p>`;
 }
 
+// The list being looked at. Remembered on this phone, so Jarvis reopens on the same one.
+let openList = localStorage.getItem('jarvis.openList') || store.MAIN_LIST;
+{
+  const d = store.state('shopping');
+  if (!store.itemsOn(d, openList).length) openList = store.shoppingLists(d).find((l) => store.itemsOn(d, l.id).length)?.id || store.MAIN_LIST;
+}
+// While picking items to move to another list: the ids picked so far. Otherwise null.
+let selecting = null;
+function showList(id) {
+  openList = id;
+  selecting = null;
+  localStorage.setItem('jarvis.openList', id);
+}
+// Everything about the open list. Falls back to the main list if it was removed on another device.
+function current() {
+  const d = store.state('shopping');
+  const lists = store.shoppingLists(d);
+  const list = lists.find((l) => l.id === openList) || lists.find((l) => l.id === store.MAIN_LIST);
+  return { d, lists, list, items: store.itemsOn(d, list.id) };
+}
+const listName = (id) => store.shoppingLists(store.state('shopping')).find((l) => l.id === id)?.name || 'Shopping';
+
 function renderShopping() {
-  const items = store.state('shopping').items;
+  const chipsScroll = $('.chips.lists')?.scrollLeft || 0;
+  const { d, lists, list, items } = current();
+  // Only lists with something on them get a tab, plus the open one. "+ List" reaches the rest.
+  const tabs = lists.filter((l) => l.id === list.id || store.itemsOn(d, l.id).length);
   const toBuy = items.filter((i) => !i.done);
   const got = items.filter((i) => i.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
+  if (selecting) selecting = new Set(items.map((i) => i.id).filter((id) => selecting.has(id))); // some may have gone
+  if (!items.length) selecting = null;
   const row = (i) => {
     const kind = crew.exactFriend(i.name);
+    if (selecting) {
+      const on = selecting.has(i.id);
+      return `<li class="item ${on ? 'chosen' : ''}" data-action="select-item" data-id="${esc(i.id)}">
+        <span class="check"></span><span class="label">${esc(i.name)}${i.note ? `<small>for ${esc(i.note)}</small>` : ''}</span></li>`;
+    }
     return `<li class="item ${i.done ? 'done' : ''}" data-action="toggle" data-id="${esc(i.id)}">
       <span class="check"></span><span class="label">${esc(i.name)}${i.note ? `<small>for ${esc(i.note)}</small>` : ''}</span>
       ${kind ? crew.friend(kind, i.done ? 'cheer' : 'happy', 'friend mini') : ''}
@@ -163,15 +205,25 @@ function renderShopping() {
       <button class="icon del" data-action="delete-item" data-id="${esc(i.id)}" aria-label="Remove ${esc(i.name)}">✕</button></li>`;
   };
   main.innerHTML = `${header('Shopping', `<button class="icon" data-action="share-list" aria-label="Share">⇪</button>`)}
+    <div class="chips lists">${tabs.map((l) => {
+      const left = store.itemsOn(d, l.id).filter((i) => !i.done).length;
+      return `<button class="chip ${l.id === list.id ? 'on' : ''}" data-action="open-list" data-id="${esc(l.id)}" aria-pressed="${l.id === list.id}">${esc(l.name)}${left ? ` <span class="count">${left}</span>` : ''}</button>`;
+    }).join('')}<button class="chip" data-action="lists">+ List</button></div>
     <div class="world">${islandFor(items)}</div>
-    ${calendarNotes(true)}
-    <form class="add" data-action="add-item"><input name="item" placeholder="Add an item…" autocomplete="off" enterkeyhint="done"><button class="primary">Add</button></form>
+    ${selecting ? '' : calendarNotes(['big', 'little'].includes(list.id))}
+    <form class="add" data-action="add-item"><input name="item" placeholder="Add to ${esc(list.name)}…" autocomplete="off" enterkeyhint="done"><button class="primary">Add</button></form>
     <div class="buttons">
       <button data-action="copy-list" ${toBuy.length ? '' : 'disabled'}>Copy list for Claude</button>
+      ${items.length && !selecting ? '<button data-action="select-start">Move items</button>' : ''}
     </div>
-    ${items.length ? '' : `<p class="empty">Your list is empty. Type above, or say “Hey Siri, add to Jarvis”.</p>`}
+    ${selecting ? `<p class="muted">Tap everything you want to move.</p>
+    <div class="movebar"><button data-action="select-cancel">Cancel</button><button class="primary" data-action="move-items" ${selecting.size ? '' : 'disabled'}>Move ${selecting.size || ''} to…</button></div>` : ''}
+    ${items.length ? '' : `<p class="empty">${esc(list.name)} is empty. Type above${list.id === store.MAIN_LIST ? ', or say “Hey Siri, add to Jarvis”' : ' to add the first thing'}.</p>`}
     ${toBuy.length ? `<h2>To buy (${toBuy.length})</h2><ul class="list">${toBuy.map(row).join('')}</ul>` : ''}
-    ${got.length ? `<h2>Got it (${got.length}) <button class="link" data-action="clear-done">Clear</button></h2><ul class="list">${got.map(row).join('')}</ul>` : ''}`;
+    ${got.length ? `<h2>Got it (${got.length}) ${selecting ? '' : '<button class="link" data-action="clear-done">Clear</button>'}</h2><ul class="list">${got.map(row).join('')}</ul>` : ''}`;
+  const chips = $('.chips.lists');
+  chips.scrollLeft = chipsScroll;
+  showChip(chips);
 }
 
 // ---- Recipes
@@ -214,7 +266,7 @@ function renderRecipes() {
     ${recipes.length && !shown.length ? `<p class="empty">${recipeGroup && !q ? `Nothing in ${esc(recipeGroup === FAVOURITES ? 'your favourites' : recipeGroup)} yet. Open a recipe and tap ${recipeGroup === FAVOURITES ? 'the heart' : 'Groups'} to add it.` : 'No recipes match that.'}</p>` : ''}
     <ul class="recipes">${shown.map(recipeCard).join('')}</ul>`;
   const chips = $('.chips');
-  if (chips) { chips.scrollLeft = chipsScroll; chips.querySelector('.chip.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
+  if (chips) { chips.scrollLeft = chipsScroll; showChip(chips); }
   loadImages();
 }
 
@@ -421,13 +473,66 @@ function groupsSheet(id) {
     <button class="wide" data-action="close-sheet">Done</button>`);
 }
 
-// Fix an item's spelling, e.g. when Siri hears "red miso" as "read me so".
+// Every list, including the empty ones that have no tab.
+function listsSheet() {
+  const { d, lists, list } = current();
+  openSheet(`<h2>Your lists</h2>
+    <p class="muted">Tap a list to open it. Empty lists wait here until you add something.</p>
+    <ul class="list">${lists.map((l) => {
+      const all = store.itemsOn(d, l.id);
+      const left = all.filter((i) => !i.done).length;
+      return `<li class="item ${l.id === list.id ? 'chosen' : ''}" data-action="open-list" data-id="${esc(l.id)}">
+        <span class="check"></span><span class="label">${esc(l.name)}<small>${left ? `${left} to buy` : all.length ? 'All ticked off' : 'Empty'}</small></span>
+        <button class="icon del edit" data-action="edit-list" data-id="${esc(l.id)}" aria-label="Edit ${esc(l.name)}">✎\uFE0E</button></li>`;
+    }).join('')}</ul>
+    <form class="add newgroup" data-action="list-new"><input name="name" placeholder="New list, e.g. Christmas presents" maxlength="40" autocomplete="off" enterkeyhint="done" data-noautofocus="1"><button class="primary">Add</button></form>
+    <button class="wide" data-action="close-sheet">Done</button>`);
+}
+
+function listSheet(id) {
+  const l = current().lists.find((x) => x.id === id);
+  if (!l) return;
+  openSheet(`<h2>Edit list</h2>
+    <form class="form" data-action="list-save" data-id="${esc(l.id)}">
+      <label>Name<input name="name" value="${esc(l.name)}" data-noautofocus="1" maxlength="40" autocomplete="off" enterkeyhint="done"></label>
+      <button class="primary">Save</button>
+    </form>
+    ${l.id === store.MAIN_LIST ? '<p class="muted">Siri and recipes add to this list, so you can rename it but not remove it.</p>'
+      : `<button class="danger wide" data-action="delete-list" data-id="${esc(l.id)}">Remove this list</button>`}
+    <button class="wide" data-action="lists">Back</button>`);
+}
+
+function moveSheet() {
+  const { lists, list } = current();
+  const n = selecting.size;
+  openSheet(`<h2>Move ${n === 1 ? '1 item' : `${n} items`} to…</h2>
+    <ul class="list">${lists.filter((l) => l.id !== list.id).map((l) => `<li class="pickrecipe" data-action="move-to" data-id="${esc(l.id)}">${esc(l.name)}</li>`).join('')}</ul>
+    <form class="add newgroup" data-action="move-new"><input name="name" placeholder="Or a new list" maxlength="40" autocomplete="off" enterkeyhint="done" data-noautofocus="1"><button class="primary">Move</button></form>
+    <button class="wide" data-action="close-sheet">Cancel</button>`);
+}
+
+function moveSelected(listId) {
+  const items = current().items.filter((i) => selecting?.has(i.id));
+  const twins = items.filter((i) => store.twinOn(store.state('shopping'), listId, i));
+  selecting = null;
+  if (items.length) store.change({ type: 'moveItems', ids: items.map((i) => i.id), list: listId });
+  closeSheet();
+  toast(`Moved ${items.length - twins.length} to ${listName(listId)}${twins.length ? ` (${twins.length} already on it)` : ''}`);
+}
+
+const tidyName = (text) => text.trim().replace(/\s+/g, ' ').slice(0, 40);
+const listNamed = (name) => current().lists.find((l) => l.name.toLowerCase() === name.toLowerCase());
+
+// Fix an item's spelling, e.g. when Siri hears "red miso" as "read me so", or move it to another list.
 function itemSheet(id) {
-  const item = store.state('shopping').items.find((i) => i.id === id);
+  const d = store.state('shopping');
+  const item = d.items.find((i) => i.id === id);
   if (!item) return;
+  const on = store.shoppingLists(d).find((l) => store.itemsOn(d, l.id).includes(item));
   openSheet(`<h2>Edit item</h2>
     <form class="form" data-action="item-save" data-id="${esc(item.id)}">
       <label>Item<input name="item" value="${esc(item.name)}" data-noautofocus="1" maxlength="80" autocomplete="off" enterkeyhint="done"></label>
+      <label>List<select name="list">${store.shoppingLists(d).map((l) => `<option value="${esc(l.id)}" ${l === on ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
       <button class="primary">Save</button>
     </form>
     <button class="wide" data-action="close-sheet">Cancel</button>`);
@@ -460,7 +565,7 @@ function drawPicker(title) {
     <p class="muted">Untick anything you already have.</p>
     <ul class="list picker">${p.lines.map((l, i) => `<li class="item ${p.chosen.has(i) ? 'chosen' : ''}" data-action="pick" data-index="${i}">
       <span class="check"></span><span class="label">${esc(p.amounts ? l.text : shoppingName(l.text))}${many ? `<small>${esc(l.note)}</small>` : ''}</span></li>`).join('')}</ul>
-    <button class="primary wide" data-action="add-picked" ${p.chosen.size ? '' : 'disabled'}>Add ${p.chosen.size} to shopping list</button>`);
+    <button class="primary wide" data-action="add-picked" ${p.chosen.size ? '' : 'disabled'}>Add ${p.chosen.size} to ${esc(listName(store.MAIN_LIST))}</button>`);
   const panel = sheetRoot.querySelector('.panel');
   if (panel) panel.scrollTop = scroll;
   pickerState.title = title;
@@ -533,7 +638,7 @@ const actions = {
       cheering = kind;
       clearTimeout(actions.toggle.timer);
       // Only the island is redrawn, so typing in the add box isn't interrupted.
-      actions.toggle.timer = setTimeout(() => { cheering = null; const w = $('.world'); if (w && route().page === 'shopping') w.innerHTML = islandFor(store.state('shopping').items); }, 1800);
+      actions.toggle.timer = setTimeout(() => { cheering = null; const w = $('.world'); if (w && route().page === 'shopping') w.innerHTML = islandFor(current().items); }, 1800);
       cheer(kind);
     }
     store.change({ type: 'toggleItem', id: item.id, done: !item.done });
@@ -564,10 +669,38 @@ const actions = {
     if (box) { box.focus(); box.setSelectionRange(0, box.value.length); }
   },
   'delete-item'(el, e) { e.stopPropagation(); store.change({ type: 'deleteItems', ids: [el.dataset.id] }); },
-  'clear-done'() { store.change({ type: 'deleteItems', ids: store.state('shopping').items.filter((i) => i.done).map((i) => i.id) }); },
-  'copy-list'() { copy(listText(store.state('shopping').items.filter((i) => !i.done)), 'Copied. Paste it into Claude on your Mac.'); },
+  'clear-done'() { store.change({ type: 'deleteItems', ids: current().items.filter((i) => i.done).map((i) => i.id) }); },
+  lists() { listsSheet(); },
+  'select-start'() { selecting = new Set(); render(); },
+  'select-cancel'() { selecting = null; render(); },
+  'select-item'(el) {
+    if (!selecting) return;
+    if (!selecting.delete(el.dataset.id)) selecting.add(el.dataset.id);
+    render();
+  },
+  'move-items'() { if (selecting?.size) moveSheet(); },
+  'move-to'(el) { moveSelected(el.dataset.id); },
+  'open-list'(el) {
+    const empty = !store.itemsOn(store.state('shopping'), el.dataset.id).length;
+    showList(el.dataset.id);
+    closeSheet(false);
+    render();
+    if (empty) $('form.add input[name=item]')?.focus(); // ready to type the first item
+  },
+  'edit-list'(el, e) { e.stopPropagation(); listSheet(el.dataset.id); },
+  'delete-list'(el) {
+    const { d, lists } = current();
+    const l = lists.find((x) => x.id === el.dataset.id);
+    if (!l) { closeSheet(); return; }
+    const items = store.itemsOn(d, l.id);
+    if (items.length && !confirm(`Remove “${l.name}” and the ${items.length === 1 ? 'item' : `${items.length} items`} on it?`)) return;
+    store.change({ type: 'listDelete', id: l.id, itemIds: items.map((i) => i.id) });
+    listsSheet();
+  },
+  'copy-list'() { const { list, items } = current(); copy(listText(list.name, items.filter((i) => !i.done)), 'Copied. Paste it into Claude on your Mac.'); },
   async 'share-list'() {
-    const text = listText(store.state('shopping').items.filter((i) => !i.done));
+    const { list, items } = current();
+    const text = listText(list.name, items.filter((i) => !i.done));
     if (navigator.share) { try { await navigator.share({ text }); } catch {} } else copy(text, 'Copied');
   },
   'new-recipe'() { newRecipeSheet(); },
@@ -652,13 +785,13 @@ const actions = {
       const m = merged.get(key);
       if (m) { m.count++; if (!m.notes.includes(l.note)) m.notes.push(l.note); } else merged.set(key, { name, count: 1, notes: [l.note] });
     });
-    const onList = new Set(store.state('shopping').items.filter((i) => !i.done).map((i) => i.name.trim().toLowerCase()));
+    const onList = new Set(store.itemsOn(store.state('shopping'), store.MAIN_LIST).filter((i) => !i.done).map((i) => i.name.trim().toLowerCase()));
     const items = [...merged.values()].map((m) => ({ id: store.newId(), name: p.amounts && m.count > 1 ? `${m.name} (×${m.count})` : m.name, note: m.notes.join(', ') }));
     const fresh = items.filter((i) => !onList.has(store.cleanItem(i.name).toLowerCase()));
-    store.change({ type: 'addItems', items });
+    store.change({ type: 'addItems', list: store.MAIN_LIST, items });
     closeSheet();
     const skipped = items.length - fresh.length;
-    toast(`Added ${fresh.length} to your shopping list${skipped ? ` (${skipped} already on it)` : ''}`);
+    toast(`Added ${fresh.length} to ${listName(store.MAIN_LIST)}${skipped ? ` (${skipped} already on it)` : ''}`);
   },
   copy(el) { copy(el.dataset.text, 'Copied'); },
   async 'paste-links'() {
@@ -684,23 +817,53 @@ const forms = {
     if (!groupsOf(r).includes(existing)) store.change({ type: 'recipeUpsert', recipe: { id: r.id, groups: [...groupsOf(r), existing] } });
     groupsSheet(r.id);
   },
+  'list-new'(form) {
+    const name = tidyName(form.name.value);
+    if (!name) return;
+    const existing = listNamed(name);
+    const id = existing?.id || store.newId();
+    if (!existing) store.change({ type: 'listAdd', id, name });
+    showList(id);
+    closeSheet();
+    $('form.add input[name=item]')?.focus();
+  },
+  'move-new'(form) {
+    const name = tidyName(form.name.value);
+    if (!name) return;
+    const existing = listNamed(name);
+    if (existing?.id === current().list.id) { toast(`They're already on ${existing.name}`); return; }
+    const id = existing?.id || store.newId();
+    if (!existing) store.change({ type: 'listAdd', id, name });
+    moveSelected(id);
+  },
+  'list-save'(form) {
+    const name = tidyName(form.name.value);
+    if (!name) { toast('Type a name for the list'); return; }
+    const existing = listNamed(name);
+    if (existing && existing.id !== form.dataset.id) { toast(`You already have a list called ${existing.name}`); return; }
+    if (existing?.name !== name) store.change({ type: 'listRename', id: form.dataset.id, name });
+    listsSheet();
+  },
   'item-save'(form) {
-    const item = store.state('shopping').items.find((i) => i.id === form.dataset.id);
+    const d = store.state('shopping');
+    const item = d.items.find((i) => i.id === form.dataset.id);
+    const list = form.list.value;
     const name = store.cleanItem(form.item.value);
     if (!name) { toast('Type a name, or remove the item with ✕'); return; }
     if (!item) { toast('That item was removed'); closeSheet(); return; }
-    if (name === item.name) { closeSheet(); return; } // nothing changed
-    // Renaming a to-buy item onto another one on the list merges them, unless that would lose its "for …" note.
-    const same = !item.done && store.state('shopping').items.find((i) => i.id !== item.id && !i.done && i.name.toLowerCase() === name.toLowerCase());
-    if (same && (!item.note || item.note === same.note)) { store.change({ type: 'deleteItems', ids: [item.id] }); toast(`${name} is already on your list`); }
-    else store.change({ type: 'renameItem', id: item.id, name });
+    const moved = !store.itemsOn(d, list).includes(item);
+    if (name === item.name && !moved) { closeSheet(); return; } // nothing changed
+    const merges = store.twinOn(d, list, item, name);
+    store.change({ type: 'renameItem', id: item.id, name, ...(moved ? { list } : {}) });
+    if (merges) toast(`${name} is already on ${listName(list)}`);
+    else if (moved) toast(`Moved to ${listName(list)}`);
     closeSheet();
   },
   'add-item'(form) {
     const names = store.splitItems(form.item.value);
     if (!names.length) return;
     form.item.value = '';
-    store.change({ type: 'addItems', items: names.map((name) => ({ id: store.newId(), name })) });
+    store.change({ type: 'addItems', list: current().list.id, items: names.map((name) => ({ id: store.newId(), name })) });
     $('form.add input[name=item]')?.focus(); // the list was redrawn, so focus the new box
   },
   'import-link'(form) {
@@ -809,7 +972,7 @@ store.onChange(() => {
   renderStatus();
   if (!store.status.syncing) store.checkCalendar();
 });
-window.addEventListener('hashchange', () => { closeSheet(false); render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { selecting = null; closeSheet(false); render(); window.scrollTo(0, 0); });
 
 // Keep checking while Jarvis is reading a recipe, and redraw the recipe
 // pages when one gets stuck (but never while the user is typing).
