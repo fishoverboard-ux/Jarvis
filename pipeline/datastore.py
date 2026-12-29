@@ -18,6 +18,8 @@ DEFAULTS = {
     "recipes.json": {"version": 1, "recipes": []},
     "plan.json": {"version": 1, "meals": []},
     "reminders.json": {"version": 1, "reminders": []},
+    "calendar.json": {"version": 1, "updatedAt": None, "problem": None, "calendar": None, "events": []},
+    "calendar-choices.json": {"version": 1, "away": {}, "add": []},
     "instagram-import.json": {"version": 1, "pausedUntil": None, "refusedInRow": [], "items": []},
 }
 

@@ -1,6 +1,7 @@
 // Versioned with index.html and sw.js, so a phone never mixes files from two releases.
-import * as store from './store.js?v=7';
-import * as crew from './crew.js?v=7';
+import * as store from './store.js?v=9';
+import * as crew from './crew.js?v=9';
+import * as cal from './calendar.js?v=9';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -110,6 +111,7 @@ function drawPage() {
   else if (page === 'recipe') renderRecipe(id);
   else if (page === 'plan') renderPlan();
   else if (page === 'reminders') renderReminders();
+  else if (page === 'calendar') renderCalendar();
   else if (page === 'settings') renderSettings();
   else renderShopping();
   renderStatus();
@@ -162,6 +164,7 @@ function renderShopping() {
   };
   main.innerHTML = `${header('Shopping', `<button class="icon" data-action="share-list" aria-label="Share">⇪</button>`)}
     <div class="world">${islandFor(items)}</div>
+    ${calendarNotes(true)}
     <form class="add" data-action="add-item"><input name="item" placeholder="Add an item…" autocomplete="off" enterkeyhint="done"><button class="primary">Add</button></form>
     <div class="buttons">
       <button data-action="copy-list" ${toBuy.length ? '' : 'disabled'}>Copy list for Claude</button>
@@ -341,6 +344,28 @@ function renderReminders() {
     ${all.length ? '' : `<p class="empty">No reminders yet. Share a web page and tap “Jarvis remind me”, or say “Hey Siri, Jarvis remind me”.</p>`}
     ${open.length ? `<h2>Coming up (${open.length})</h2><ul class="list">${open.map(row).join('')}</ul>` : ''}
     ${done.length ? `<h2>Done (${done.length})</h2><ul class="list">${done.slice(0, 30).map(row).join('')}</ul>` : ''}`;
+}
+
+// ---- Calendar (copied from Google; see calendar.js)
+
+let calMonth = cal.todayKey().slice(0, 7);
+let calDay = cal.todayKey();
+let calSeen = cal.todayKey(); // the day it was last drawn
+
+function renderCalendar() {
+  // Left open overnight: move on to the new day.
+  const today = cal.todayKey();
+  if (calSeen !== today) { if (calDay === calSeen) { calDay = today; calMonth = today.slice(0, 7); } calSeen = today; }
+  main.innerHTML = cal.page({ calendar: store.state('calendar'), choices: store.state('choices'), month: calMonth, chosen: calDay, header: (right) => header('Calendar', right) });
+}
+
+// Friends with something to say about your plans, at the top of the shopping list.
+function calendarNotes(groceries) {
+  const calendar = store.state('calendar');
+  if (!calendar.updatedAt) return '';
+  const choices = store.state('choices');
+  const events = cal.eventsOf(calendar, choices);
+  return cal.weekendNote(events, choices, localStorage.getItem('jarvis.weekendClosed')) + (groceries ? cal.groceriesNote(events, choices) : '');
 }
 
 // ---- Settings
@@ -585,6 +610,22 @@ const actions = {
       location.href = `shortcuts://run-shortcut?name=${encodeURIComponent('Jarvis done')}&input=text&text=${encodeURIComponent(r.title)}`;
     }, 700);
   },
+  'cal-month'(el) {
+    const step = Number(el.dataset.step);
+    if (step) {
+      const d = cal.dateOf(`${calMonth}-01`);
+      d.setMonth(d.getMonth() + step);
+      calMonth = cal.keyOf(d).slice(0, 7);
+    } else { calDay = cal.todayKey(); calMonth = calDay.slice(0, 7); }
+    render();
+  },
+  'cal-day'(el) { calDay = el.dataset.date; calMonth = calDay.slice(0, 7); render(); },
+  'cal-add'(el) { openSheet(cal.addForm(el.dataset.date || calDay)); },
+  'cal-allday'(el) { el.form.classList.toggle('allday', el.checked); },
+  'cal-away'(el) { store.change({ type: 'calAway', id: el.dataset.id, away: el.dataset.away === 'yes' }); },
+  'cal-retry'(el) { store.calendarSoon(); store.change({ type: 'calRetry', id: el.dataset.id }); },
+  'cal-cancel'(el) { store.change({ type: 'calCancel', id: el.dataset.id }); },
+  'cal-close-note'() { localStorage.setItem('jarvis.weekendClosed', cal.todayKey()); render(); },
   'delete-reminder'(el) { store.change({ type: 'reminderDelete', id: el.dataset.id }); },
   'delete-meal'(el, e) { e.stopPropagation(); store.change({ type: 'mealDelete', id: el.dataset.id }); },
   'meal-recipe'(el) {
@@ -668,6 +709,17 @@ const forms = {
     if (urls.length === 1) importLink(urls[0]);
     else { go('#/recipes'); importLinks(urls); }
   },
+  'cal-save'(form) {
+    const { event, problem } = cal.readForm(form);
+    if (problem) { toast(problem); return; }
+    store.calendarSoon();
+    store.change({ type: 'calAdd', event: { id: store.newId(), ...event } });
+    calDay = cal.eventsOf({ events: [] }, { add: [event] })[0].first;
+    calMonth = calDay.slice(0, 7);
+    closeSheet();
+    cheer('berry');
+    toast('Added. It\'ll be in Google Calendar soon.');
+  },
   async 'save-settings'(form) {
     store.saveSettings({ owner: form.owner.value, repo: form.repo.value, token: form.token.value });
     try {
@@ -719,6 +771,21 @@ document.addEventListener('submit', (e) => {
   const fn = forms[e.target.dataset.action];
   if (fn) { e.preventDefault(); fn(e.target); }
 });
+// Moving the start of a new event moves its finish along with it.
+document.addEventListener('change', (e) => {
+  const form = e.target.closest('form.newevent');
+  if (!form || !form.date.value) return;
+  if (e.target.name === 'date') {
+    const gap = form.dataset.was && form.endDate.value ? Math.max(0, cal.daysBetween(form.dataset.was, form.endDate.value)) : 0;
+    form.endDate.value = cal.addDays(form.date.value, gap);
+  }
+  if (e.target.name === 'time' && form.time.value && form.endDate.value === form.date.value && form.endTime.value <= form.time.value) {
+    const [h, m] = form.time.value.split(':');
+    if (Number(h) < 23) form.endTime.value = `${String(Number(h) + 1).padStart(2, '0')}:${m}`;
+    else { form.endDate.value = cal.addDays(form.date.value, 1); form.endTime.value = `00:${m}`; }
+  }
+  form.dataset.was = form.date.value;
+});
 document.addEventListener('input', (e) => {
   if (e.target.dataset.input === 'recipe-search') {
     recipeSearch = e.target.value;
@@ -735,9 +802,10 @@ document.addEventListener('input', (e) => {
 let lastRender = '';
 store.onChange(() => {
   // Avoid re-rendering (and losing typing) when only the save status changed.
-  const key = JSON.stringify([store.state('shopping'), store.state('recipes'), store.state('plan'), store.state('reminders')]);
+  const key = JSON.stringify([store.state('shopping'), store.state('recipes'), store.state('plan'), store.state('reminders'), store.state('calendar'), store.state('choices')]);
   if (key !== lastRender) { lastRender = key; if (!sheetRoot.classList.contains('open')) render(); }
   renderStatus();
+  if (!store.status.syncing) store.checkCalendar();
 });
 window.addEventListener('hashchange', () => { closeSheet(false); render(); window.scrollTo(0, 0); });
 
@@ -755,7 +823,7 @@ setInterval(() => {
   // Check often while a recipe is being read, and every minute otherwise, so
   // things added by Siri or the Share menu show up without reopening Jarvis.
   ticks++;
-  if (!document.hidden && (ticks % 4 === 0 || store.state('recipes').recipes.some((r) => r.status === 'working' && !isStuck(r)))) store.sync();
+  if (!document.hidden && (ticks % 4 === 0 || store.state('recipes').recipes.some((r) => r.status === 'working' && !isStuck(r)) || store.state('choices').add.some((e) => !e.error))) store.sync();
 }, 15000);
 let ticks = 0;
 

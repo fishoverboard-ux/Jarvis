@@ -62,6 +62,24 @@ before at 9 AM, on the day at 9 AM, 1 PM and 4 PM, then every day at midday for 
 When it's done, say **"Hey Siri, Jarvis done"** and pick it, or tap **Done** in the Reminders tab (that opens the Shortcuts app
 for a moment). Either way every nudge for it stops. The alerts come from the Reminders app: a home-screen web app can't send its own.
 
+### Calendar
+
+Links Jarvis to one Google Calendar, so it can show your events, add new ones, and mention weekend plans and trips.
+Do this once, on a computer, signed in to the Google account whose calendar you want:
+
+1. Open [script.google.com](https://script.google.com/) and check the account picture (top right) is the right account. Click **New project**.
+2. Delete what's in the box, paste in everything from [google/jarvis-calendar.gs](google/jarvis-calendar.gs), and click the **Save** icon.
+3. Click **Deploy** → **New deployment** → the cog next to *Select type* → **Web app**. Set *Execute as* to **Me** and *Who has access* to **Anyone**, then click **Deploy**.
+4. Click **Authorize access** and pick the same account. Google warns that it hasn't checked this app, because it's your own private one: click **Advanced**, then **Go to Untitled project**, then **Allow**.
+5. Copy the **Web app** address (it ends in `/exec`). Treat it like a password: it can read your calendar and add to it.
+6. In your data repo on GitHub: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**. Name: `GOOGLE_CALENDAR_LINK`. Secret: paste the address. Click **Add secret**.
+7. In your data repo: **Actions** → **Calendar** → **Run workflow**. A minute later the Calendar tab fills in. The bottom of that page says which account it's linked to.
+
+Jarvis checks Google when you open it (at most once an hour) and four times a day. An event added in Jarvis reaches Google in a minute or two.
+It can't change or delete events: do that in Google Calendar. To unlink it, delete the project at script.google.com.
+
+**Already set up before the calendar existed?** Copy `data-repo/.github/workflows/calendar.yml` into the same folder of your data repo.
+
 ### "Get me Jarvis" (optional)
 
 Siri can't open a home-screen web app, so "Hey Siri, get me Jarvis" opens Jarvis in **Safari** instead. Connect that Safari copy

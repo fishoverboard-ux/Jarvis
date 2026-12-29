@@ -7,6 +7,8 @@ them by hand.
 - `data/shopping.json`: shopping list
 - `data/recipes.json`: recipe book
 - `data/plan.json`: meal plan
+- `data/calendar.json`: copy of the linked Google Calendar
+- `data/calendar-choices.json`: which events mean you're away, and new events on their way to Google
 - `data/instagram-import.json`: Instagram saved posts waiting to be imported (if you started an import)
 - `images/`: recipe pictures
 - `inbox/`: videos sent from your iPhone, waiting to be turned into recipes
