@@ -64,7 +64,7 @@ function readLine(line) {
     urls.push(url);
     return ` ${m.slice(link.length)}`;
   });
-  return { urls, words: urls.length ? words.replace(/[“”"()]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s:;,.–-]+|[\s:;,.–-]+$/g, '') : line.trim() };
+  return { urls, words: urls.length ? words.replace(/\(\s*\)|"\s*"|“\s*”|‘\s*’/g, ' ').replace(/\s+/g, ' ').replace(/^[\s:;,.–-]+|[\s:;,.–-]+$/g, '') : line.trim() };
 }
 
 const NAME_MAX = 200;
