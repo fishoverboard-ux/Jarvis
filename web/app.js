@@ -1,8 +1,9 @@
 // Versioned with index.html and sw.js, so a phone never mixes files from two releases.
-import * as store from './store.js?v=10';
-import * as crew from './crew.js?v=10';
-import * as cal from './calendar.js?v=10';
-import * as home from './apartment.js?v=10';
+import * as store from './store.js?v=11';
+import * as crew from './crew.js?v=11';
+import * as cal from './calendar.js?v=11';
+import * as home from './apartment.js?v=11';
+import * as notes from './notes.js?v=11';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -106,7 +107,7 @@ function render() {
 
 function drawPage() {
   const { page, id } = route();
-  document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === (page === 'recipe' ? 'recipes' : page)));
+  document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === ({ recipe: 'recipes', job: 'apartment' }[page] || page)));
   if (!store.isConfigured() && page !== 'settings') return renderWelcome();
   if (page === 'recipes') renderRecipes();
   else if (page === 'recipe') renderRecipe(id);
@@ -114,6 +115,7 @@ function drawPage() {
   else if (page === 'reminders') renderReminders();
   else if (page === 'calendar') renderCalendar();
   else if (page === 'apartment') renderApartment();
+  else if (page === 'job') renderJob(id);
   else if (page === 'settings') renderSettings();
   else renderShopping();
   renderStatus();
@@ -444,10 +446,12 @@ function renderApartment() {
   const done = jobs.filter((j) => j.done && !j.hidden).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
   const row = (j) => {
     const room = home.ROOMS[home.roomOf(j)];
-    return `<li class="item ${j.done ? 'done' : ''}" data-action="job-toggle" data-id="${esc(j.id)}">
-      <span class="check"></span><span class="label">${esc(j.title)}${room ? `<small>${esc(room)}</small>` : ''}</span>
-      <button class="icon del edit" data-action="job-edit" data-id="${esc(j.id)}" aria-label="Edit ${esc(j.title)}">✎\uFE0E</button>
-      <button class="icon del" data-action="job-remove" data-id="${esc(j.id)}" aria-label="Remove ${esc(j.title)}">✕</button></li>`;
+    const kept = notes.notesOf(j).length;
+    const small = [room, kept && `${kept} saved`].filter(Boolean).join(' · ');
+    return `<li class="item job ${j.done ? 'done' : ''}" data-action="job-open" data-id="${esc(j.id)}">
+      <button class="tick" data-action="job-toggle" data-id="${esc(j.id)}" role="checkbox" aria-checked="${!!j.done}" aria-label="${esc(j.title)}"><span class="check"></span></button>
+      <a class="label" href="#/job/${esc(j.id)}">${esc(j.title)}${small ? `<small>${esc(small)}</small>` : ''}</a>
+      <span class="chevron" aria-hidden="true">›</span></li>`;
   };
   main.innerHTML = `${header('Apartment')}
     <div class="world">${apartmentPicture(jobs)}</div>
@@ -455,6 +459,38 @@ function renderApartment() {
     ${open.length || done.length ? '' : '<p class="empty">Nothing to do yet. Add a job, like “Paint bathroom door”. Bathroom jobs furnish the bathroom, kitchen jobs the kitchen, and so on.</p>'}
     ${open.length ? `<h2>To do (${open.length})</h2><ul class="list">${open.map(row).join('')}</ul>` : ''}
     ${done.length ? `<h2>Done (${done.length}) <button class="link" data-action="jobs-tidy">Tidy away</button></h2><ul class="list">${done.map(row).join('')}</ul><p class="muted center">Tidying away keeps your furniture.</p>` : ''}`;
+}
+
+// One job, with the links and notes kept inside it.
+const findJob = (id) => store.state('apartment').jobs.find((j) => j.id === id);
+
+function noteRow(n, jobId) {
+  const link = safeLink(n.url);
+  const pic = link && notes.thumbnail(link);
+  const edit = `<button class="icon del edit" data-action="note-edit" data-id="${esc(jobId)}" data-note="${esc(n.id)}" aria-label="Edit ${esc(n.text || notes.nameFor(link))}">✎\uFE0E</button>`;
+  if (!link) return `<li class="note"><span class="label words">${esc(n.text)}</span>${edit}</li>`;
+  return `<li class="note"><a class="notelink" href="${esc(link)}" target="_blank" rel="noopener noreferrer">
+    ${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+    <span class="label">${esc(n.text || notes.nameFor(link))}<small>${esc(notes.siteName(link))}</small></span></a>${edit}</li>`;
+}
+
+function renderJob(id) {
+  const back = '<a class="back" href="#/apartment">‹ Apartment</a>';
+  const job = findJob(id);
+  if (!job) { main.innerHTML = `${back}<p class="empty">This job isn't here any more.</p>`; return; }
+  const kept = notes.notesOf(job);
+  const room = home.ROOMS[home.roomOf(job)];
+  main.innerHTML = `${back}
+    <section class="card jobcard"><h1>${esc(job.title)}</h1>
+      <p class="meta">${esc([room, job.done && 'Done'].filter(Boolean).join(' · '))}</p>
+      <div class="buttons">
+        <button class="${job.done ? '' : 'primary'}" data-action="job-finish" data-id="${esc(job.id)}">${job.done ? 'Not done after all' : 'Mark as done'}</button>
+        <button data-action="job-edit" data-id="${esc(job.id)}">Edit</button>
+        <button class="danger" data-action="job-remove" data-id="${esc(job.id)}">Remove</button>
+      </div></section>
+    <button class="primary wide" data-action="note-new" data-id="${esc(job.id)}">+ Add a link or note</button>
+    ${kept.length ? notes.grouped(kept).map(([name, list]) => `<h2>${esc(name)} (${list.length})</h2><ul class="list">${list.map((n) => noteRow(n, job.id)).join('')}</ul>`).join('')
+      : `<div class="empty">${crew.friend('pip', 'happy', 'friend big')}<p>Keep everything for this job here: things to buy, how-to videos, measurements, paint colours.</p></div>`}`;
 }
 
 // ---- Settings
@@ -588,6 +624,31 @@ function jobSheet(id) {
     <button class="wide" data-action="close-sheet">Cancel</button>`);
 }
 
+// Adding (note is null) or changing something kept inside a job.
+function noteSheet(jobId, note = null) {
+  if (!findJob(jobId)) return;
+  const used = store.state('apartment').jobs.flatMap((j) => notes.notesOf(j).map(notes.sectionOf));
+  const names = [...notes.SECTIONS, ...[...new Set(used)].filter((n) => !notes.SECTIONS.includes(n)).sort((a, b) => a.localeCompare(b))];
+  const now = note ? notes.sectionOf(note) : notes.NOTES;
+  const isLink = !!safeLink(note?.url);
+  openSheet(`<h2>${note ? (isLink ? 'Edit link' : 'Edit note') : 'Add a link or note'}</h2>
+    <form class="form" data-action="note-save" data-id="${esc(jobId)}" ${note ? `data-note="${esc(note.id)}" data-text="${esc(note.text || '')}" data-was="${esc(now)}"` : ''}>
+      ${isLink ? `<label>Name<input name="text" value="${esc(note.text || '')}" placeholder="${esc(notes.nameFor(note.url))}" maxlength="200" autocomplete="off" data-noautofocus="1"></label>`
+        : `<label>${note ? 'Note' : 'Paste a link, or type a note'}<textarea name="text" rows="3" maxlength="4000" ${note ? 'data-noautofocus="1"' : ''}>${esc(note?.text || '')}</textarea></label>`}
+      ${note ? '' : '<button type="button" data-action="note-paste">Paste</button><label>Name for the link (if you like)<input name="name" maxlength="200" autocomplete="off"></label>'}
+      <label>Section<select name="section">${names.map((n) => `<option ${n === now ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="">New section…</option></select></label>
+      <label class="newsection" hidden>New section's name<input name="newSection" maxlength="40" autocomplete="off"></label>
+      <button class="primary">${note ? 'Save' : 'Add'}</button>
+    </form>
+    ${note ? `<button class="wide danger" data-action="note-remove" data-id="${esc(jobId)}" data-note="${esc(note.id)}">Remove</button>` : ''}
+    <button class="wide" data-action="close-sheet">Cancel</button>`);
+}
+// Until a section is picked by hand, it follows what's in the box.
+function guessNoteSection(form) {
+  if (form.dataset.note || form.dataset.picked) return;
+  form.section.value = notes.guessSection(notes.readPasted(form.text.value).urls[0]);
+}
+
 function newRecipeSheet(prefill = '') {
   openSheet(`<h2>New recipe</h2>
     <form data-action="import-link" class="form">
@@ -714,11 +775,37 @@ const actions = {
     }
     store.change(op);
   },
+  'job-open'(el) { go(`#/job/${el.dataset.id}`); },
+  // From the job's own page. Finishing goes back to the apartment, to see what arrived.
+  'job-finish'(el) {
+    if (!findJob(el.dataset.id)?.done) go('#/apartment');
+    actions['job-toggle'](el);
+  },
+  'note-new'(el) {
+    noteSheet(el.dataset.id);
+    sheetRoot.querySelector('textarea')?.focus(); // during the tap itself, so iOS shows the keyboard
+  },
+  'note-edit'(el) { const n = notes.notesOf(findJob(el.dataset.id)).find((x) => x.id === el.dataset.note); if (n) noteSheet(el.dataset.id, n); },
+  'note-remove'(el) { store.change({ type: 'noteRemove', id: el.dataset.id, noteId: el.dataset.note }); closeSheet(); },
+  async 'note-paste'() {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      const form = sheetRoot.querySelector('form[data-action="note-save"]');
+      if (!form) return;
+      if (!text) { toast('There\'s nothing copied yet'); return; }
+      form.text.value = [form.text.value.trim(), text].filter(Boolean).join('\n');
+      guessNoteSection(form);
+    } catch { toast('Couldn\'t paste. Press and hold in the box, then tap Paste.'); }
+  },
   'job-edit'(el, e) { e.stopPropagation(); jobSheet(el.dataset.id); },
   'job-remove'(el, e) {
     e.stopPropagation();
     const job = store.state('apartment').jobs.find((j) => j.id === el.dataset.id);
-    if (job) store.change({ type: 'jobRemove', id: job.id, done: !!job.done });
+    if (!job) return;
+    const kept = notes.notesOf(job).length;
+    if (!confirm(`Remove “${job.title}”${kept ? ` and the ${kept === 1 ? 'link or note' : `${kept} links and notes`} in it` : ''}?`)) return;
+    store.change({ type: 'jobRemove', id: job.id, done: !!job.done });
+    go('#/apartment');
   },
   'jobs-tidy'() { store.change({ type: 'jobsTidy', ids: store.state('apartment').jobs.filter((j) => j.done).map((j) => j.id) }); },
   favourite(el, e) {
@@ -971,6 +1058,32 @@ const forms = {
     store.change({ type: 'jobAdd', job: { id: store.newId(), title } });
     $('form[data-action="job-add"] input')?.focus();
   },
+  'note-save'(form) {
+    const { id, note } = form.dataset;
+    const section = form.section.value || tidyName(form.newSection.value);
+    if (!section) { toast('Give the new section a name'); return; }
+    if (note) {
+      const changes = {};
+      const text = form.text.value.trim();
+      const link = form.text.tagName === 'INPUT';
+      if (!text && !link) { toast('Type something, or tap Remove'); return; }
+      if (text !== form.dataset.text) changes.text = text;
+      if (section !== form.dataset.was) changes.section = section;
+      if (Object.keys(changes).length) store.change({ type: 'noteSave', id, noteId: note, changes });
+      closeSheet();
+      return;
+    }
+    const { urls, text } = notes.readPasted(form.text.value);
+    const name = form.name.value.trim();
+    if (!urls.length && !text) { toast('Paste a link or type a note first'); return; }
+    // Several links at once are kept as several entries; words pasted with a link become its name.
+    const items = urls.length ? urls.map((url, i) => ({ url, text: i ? '' : (name || text).slice(0, 200) })) : [{ url: null, text: [name, text].filter(Boolean).join('\n') }];
+    items.forEach((it) => {
+      const own = form.dataset.picked || !it.url ? section : notes.guessSection(it.url);
+      store.change({ type: 'noteAdd', id, note: { id: store.newId(), ...it, section: own } });
+    });
+    closeSheet();
+  },
   'job-save'(form) {
     const job = store.state('apartment').jobs.find((j) => j.id === form.dataset.id);
     const title = store.cleanJob(form.job.value);
@@ -1049,7 +1162,16 @@ document.addEventListener('change', (e) => {
   }
   form.dataset.was = form.date.value;
 });
+document.addEventListener('change', (e) => {
+  const form = e.target.name === 'section' && e.target.closest('form[data-action="note-save"]');
+  if (!form) return;
+  form.dataset.picked = '1';
+  const box = form.querySelector('.newsection');
+  box.hidden = e.target.value !== '';
+  if (!box.hidden) form.newSection.focus();
+});
 document.addEventListener('input', (e) => {
+  if (e.target.name === 'text' && e.target.form?.dataset.action === 'note-save') guessNoteSection(e.target.form);
   if (e.target.dataset.input === 'recipe-search') {
     recipeSearch = e.target.value;
     const pos = e.target.selectionStart;

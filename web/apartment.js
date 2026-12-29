@@ -2,7 +2,7 @@
 // Each finished job earns one piece. A job that belongs to a room (it says "bathroom",
 // "freezer"…) furnishes that room first. Which pieces are in is always worked out from
 // the finished jobs, never saved, so every phone draws the same apartment.
-import { body } from './crew.js?v=10';
+import { body } from './crew.js?v=11';
 
 // ---------------------------------------------------------------- rooms
 
