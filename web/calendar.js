@@ -1,7 +1,7 @@
 // The calendar section: dates, trips and weekend plans, and how they're drawn.
 // Events come from Google (copied into the data repo by the calendar workflow) and
 // new ones wait in "choices.add" until that workflow has put them in Google.
-import * as crew from './crew.js?v=10';
+import * as crew from './crew.js?v=11';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY_MS = 86400000;

@@ -331,7 +331,24 @@ const REDUCERS = {
   jobRemove(d, op) {
     const j = d.jobs.find((x) => x.id === op.id);
     if (!j || !!j.done !== op.done) return; // ticked or unticked elsewhere in the meantime
+    // Something kept in it from another phone, that wasn't showing when it was removed: leave it.
+    if (!j.done && (j.notes || []).some((n) => !(op.noteIds || []).includes(n.id))) return;
     if (j.done) j.hidden = true; else d.jobs = d.jobs.filter((x) => x !== j);
+  },
+  // Links and notes inside a job.
+  noteAdd(d, op) {
+    const j = d.jobs.find((x) => x.id === op.id);
+    if (!j) return;
+    j.notes = j.notes || [];
+    if (!j.notes.some((n) => n.id === op.note.id)) j.notes.push({ ...op.note, addedAt: op.at });
+  },
+  noteSave(d, op) {
+    const n = d.jobs.find((x) => x.id === op.id)?.notes?.find((x) => x.id === op.noteId);
+    if (n) Object.assign(n, op.changes); // only what was changed
+  },
+  noteRemove(d, op) {
+    const j = d.jobs.find((x) => x.id === op.id);
+    if (j?.notes) j.notes = j.notes.filter((n) => n.id !== op.noteId);
   },
   // Skips any that have been unticked elsewhere in the meantime.
   jobsTidy(d, op) { const ids = new Set(op.ids); d.jobs.forEach((j) => { if (j.done && ids.has(j.id)) j.hidden = true; }); },
@@ -349,6 +366,7 @@ const FILE_OF = {
   mealAdd: 'plan', mealDelete: 'plan',
   reminderDone: 'reminders', reminderDelete: 'reminders',
   jobAdd: 'apartment', jobDone: 'apartment', jobSave: 'apartment', jobRemove: 'apartment', jobsTidy: 'apartment',
+  noteAdd: 'apartment', noteSave: 'apartment', noteRemove: 'apartment',
   calAway: 'choices', calAdd: 'choices', calRetry: 'choices', calCancel: 'choices',
 };
 
