@@ -40,7 +40,7 @@ button.primary, .button.primary {
 button.primary:active:not(:disabled), .button.primary:active { box-shadow: 0 1px 0 var(--accent-dark), inset 0 2px 0 rgba(255,255,255,.35); }
 button.danger { color: var(--danger); }
 button.small { padding: 7px 14px; font-size: 15px; }
-button.icon { width: 42px; height: 42px; padding: 0; font-size: 21px; line-height: 42px; border-radius: 50%; }
+button.icon, .button.icon { width: 42px; height: 42px; padding: 0; font-size: 21px; line-height: 42px; border-radius: 50%; }
 button.link { background: none; box-shadow: none; padding: 6px 4px; font-size: 15px; }
 button.wide { width: 100%; margin-top: 14px; padding: 14px; }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #ffb3d1; outline-offset: 2px; }

@@ -715,7 +715,11 @@ const actions = {
     store.change(op);
   },
   'job-edit'(el, e) { e.stopPropagation(); jobSheet(el.dataset.id); },
-  'job-remove'(el, e) { e.stopPropagation(); store.change({ type: 'jobRemove', id: el.dataset.id }); },
+  'job-remove'(el, e) {
+    e.stopPropagation();
+    const job = store.state('apartment').jobs.find((j) => j.id === el.dataset.id);
+    if (job) store.change({ type: 'jobRemove', id: job.id, done: !!job.done });
+  },
   'jobs-tidy'() { store.change({ type: 'jobsTidy', ids: store.state('apartment').jobs.filter((j) => j.done).map((j) => j.id) }); },
   favourite(el, e) {
     e.stopPropagation();
@@ -972,8 +976,10 @@ const forms = {
     const title = store.cleanJob(form.job.value);
     if (job && title) {
       // Only a room picked by hand is saved. Otherwise Jarvis goes on working it out from the words.
-      const room = form.room.value !== form.dataset.was ? form.room.value : job.room || null;
-      store.change({ type: 'jobSave', id: job.id, title, room });
+      const op = { type: 'jobSave', id: job.id };
+      if (title !== job.title) op.title = title;
+      if (form.room.value !== form.dataset.was) op.room = form.room.value;
+      if (op.title || op.room) store.change(op);
     }
     closeSheet();
   },

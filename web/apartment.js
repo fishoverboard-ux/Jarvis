@@ -184,7 +184,7 @@ export function apartment({ have = [], fresh = null, cheer = false, label = '' }
   const g = 1.4, e = 20 + g; // grass around the floor
   const rock = (a, b, fill) => poly([a, b, [b[0], b[1], -2.6], [a[0], a[1], -2.6]], fill);
   const [fx, fy] = px(e, e, -2.6), [lx, ly] = px(-g, e, -2.6), [rx, ry] = px(e, -g, -2.6);
-  return `<svg class="island apartment" viewBox="8 6 584 438" role="img" aria-label="${label || 'The little apartment'}">
+  return `<svg class="island apartment" viewBox="8 6 584 450" role="img" aria-label="${label || 'The little apartment'}">
 <ellipse cx="300" cy="250" rx="292" ry="215" fill="url(#crew-glow)" opacity="${(0.35 + 0.65 * got.size / TOTAL).toFixed(2)}"/>
 <path d="M${lx} ${ly}L${fx} ${fy}L${fx - 14} ${fy + 16}L${lx + 90} ${ly + 40}z" fill="#7c4466"/><path d="M${rx} ${ry}L${fx} ${fy}L${fx - 14} ${fy + 16}L${rx - 84} ${ry + 42}z" fill="#5c2c4c"/>
 ${rock([-g, e], [e, e], 'url(#crew-sl)')}${rock([e, e], [e, -g], 'url(#crew-sr)')}

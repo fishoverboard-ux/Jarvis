@@ -315,7 +315,8 @@ const REDUCERS = {
   // in the little apartment is worked out from them.
   jobAdd(d, op) {
     const title = cleanJob(op.job.title);
-    if (!title || d.jobs.some((j) => j.id === op.job.id) || openJob(d, title)) return;
+    // Not matched by title here: dropping one would also lose a tick made to it while offline.
+    if (!title || d.jobs.some((j) => j.id === op.job.id)) return;
     d.jobs.push({ id: op.job.id, title, room: null, done: false, addedAt: op.at, doneAt: null });
   },
   jobDone(d, op) {
@@ -324,11 +325,13 @@ const REDUCERS = {
   },
   jobSave(d, op) {
     const j = d.jobs.find((x) => x.id === op.id);
-    if (j) Object.assign(j, { title: cleanJob(op.title) || j.title, room: op.room });
+    // Only what was changed is in op, so an edit never undoes someone else's.
+    if (j) Object.assign(j, op.title && { title: op.title }, op.room && { room: op.room });
   },
   jobRemove(d, op) {
     const j = d.jobs.find((x) => x.id === op.id);
-    if (j?.done) j.hidden = true; else d.jobs = d.jobs.filter((x) => x !== j);
+    if (!j || !!j.done !== op.done) return; // ticked or unticked elsewhere in the meantime
+    if (j.done) j.hidden = true; else d.jobs = d.jobs.filter((x) => x !== j);
   },
   // Skips any that have been unticked elsewhere in the meantime.
   jobsTidy(d, op) { const ids = new Set(op.ids); d.jobs.forEach((j) => { if (j.done && ids.has(j.id)) j.hidden = true; }); },
