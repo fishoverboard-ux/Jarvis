@@ -1,7 +1,8 @@
 // Versioned with index.html and sw.js, so a phone never mixes files from two releases.
-import * as store from './store.js?v=9';
-import * as crew from './crew.js?v=9';
-import * as cal from './calendar.js?v=9';
+import * as store from './store.js?v=10';
+import * as crew from './crew.js?v=10';
+import * as cal from './calendar.js?v=10';
+import * as home from './apartment.js?v=10';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -112,6 +113,7 @@ function drawPage() {
   else if (page === 'plan') renderPlan();
   else if (page === 'reminders') renderReminders();
   else if (page === 'calendar') renderCalendar();
+  else if (page === 'apartment') renderApartment();
   else if (page === 'settings') renderSettings();
   else renderShopping();
   renderStatus();
@@ -127,6 +129,9 @@ function renderStatus() {
 function header(title, right = '') {
   return `<header class="top"><h1>${esc(title)}</h1><div class="actions">${right}</div></header>`;
 }
+
+// Settings is rarely needed, so it's a cog at the top of the first page, not a tab.
+const COG = '<a class="button icon cog" href="#/settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.2"/><circle cx="12" cy="12" r="2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg></a>';
 
 function renderWelcome() {
   main.innerHTML = `${header('Jarvis')}
@@ -204,7 +209,7 @@ function renderShopping() {
       <button class="icon del edit" data-action="edit-item" data-id="${esc(i.id)}" aria-label="Edit ${esc(i.name)}">✎\uFE0E</button>
       <button class="icon del" data-action="delete-item" data-id="${esc(i.id)}" aria-label="Remove ${esc(i.name)}">✕</button></li>`;
   };
-  main.innerHTML = `${header('Shopping', `<button class="icon" data-action="share-list" aria-label="Share">⇪</button>`)}
+  main.innerHTML = `${header('Shopping', `<button class="icon" data-action="share-list" aria-label="Share">⇪</button>${COG}`)}
     <div class="chips lists">${tabs.map((l) => {
       const left = store.itemsOn(d, l.id).filter((i) => !i.done).length;
       return `<button class="chip ${l.id === list.id ? 'on' : ''}" data-action="open-list" data-id="${esc(l.id)}" aria-pressed="${l.id === list.id}">${esc(l.name)}${left ? ` <span class="count">${left}</span>` : ''}</button>`;
@@ -420,6 +425,38 @@ function calendarNotes(groceries) {
   return cal.weekendNote(events, choices, localStorage.getItem('jarvis.weekendClosed')) + (groceries ? cal.groceriesNote(events, choices) : '');
 }
 
+// ---- Apartment (jobs around the home, and the little apartment they furnish; see apartment.js)
+
+let freshPiece = null; // what the job just ticked off brought in
+
+function apartmentPicture(jobs) {
+  const have = home.earned(jobs);
+  const left = home.TOTAL - have.length;
+  const caption = !have.length ? 'Finish a job and something cosy moves in'
+    : !left ? 'Fully furnished! Everyone has moved in'
+    : `${have.length} cosy ${have.length === 1 ? 'thing' : 'things'} in, ${left} to go`;
+  return `${home.apartment({ have, fresh: freshPiece, cheer: !!freshPiece, label: esc(caption) })}<p class="caption">${esc(caption)}</p>`;
+}
+
+function renderApartment() {
+  const { jobs } = store.state('apartment');
+  const open = jobs.filter((j) => !j.done);
+  const done = jobs.filter((j) => j.done && !j.hidden).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
+  const row = (j) => {
+    const room = home.ROOMS[home.roomOf(j)];
+    return `<li class="item ${j.done ? 'done' : ''}" data-action="job-toggle" data-id="${esc(j.id)}">
+      <span class="check"></span><span class="label">${esc(j.title)}${room ? `<small>${esc(room)}</small>` : ''}</span>
+      <button class="icon del edit" data-action="job-edit" data-id="${esc(j.id)}" aria-label="Edit ${esc(j.title)}">✎\uFE0E</button>
+      <button class="icon del" data-action="job-remove" data-id="${esc(j.id)}" aria-label="Remove ${esc(j.title)}">✕</button></li>`;
+  };
+  main.innerHTML = `${header('Apartment')}
+    <div class="world">${apartmentPicture(jobs)}</div>
+    <form class="add" data-action="job-add"><input name="job" placeholder="Add a job…" maxlength="120" autocomplete="off" enterkeyhint="done" aria-label="Job to add"><button class="primary">Add</button></form>
+    ${open.length || done.length ? '' : '<p class="empty">Nothing to do yet. Add a job, like “Paint bathroom door”. Bathroom jobs furnish the bathroom, kitchen jobs the kitchen, and so on.</p>'}
+    ${open.length ? `<h2>To do (${open.length})</h2><ul class="list">${open.map(row).join('')}</ul>` : ''}
+    ${done.length ? `<h2>Done (${done.length}) <button class="link" data-action="jobs-tidy">Tidy away</button></h2><ul class="list">${done.map(row).join('')}</ul><p class="muted center">Tidying away keeps your furniture.</p>` : ''}`;
+}
+
 // ---- Settings
 
 function renderSettings() {
@@ -538,6 +575,19 @@ function itemSheet(id) {
     <button class="wide" data-action="close-sheet">Cancel</button>`);
 }
 
+function jobSheet(id) {
+  const job = store.state('apartment').jobs.find((j) => j.id === id);
+  if (!job) return;
+  const room = home.roomOf(job);
+  openSheet(`<h2>Edit job</h2>
+    <form class="form" data-action="job-save" data-id="${esc(job.id)}" data-was="${esc(room)}">
+      <label>Job<input name="job" value="${esc(job.title)}" data-noautofocus="1" maxlength="120" autocomplete="off" enterkeyhint="done"></label>
+      <label>Room<select name="room">${[['any', 'Anywhere'], ...Object.entries(home.ROOMS)].map(([k, name]) => `<option value="${k}" ${k === room ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+      <button class="primary">Save</button>
+    </form>
+    <button class="wide" data-action="close-sheet">Cancel</button>`);
+}
+
 function newRecipeSheet(prefill = '') {
   openSheet(`<h2>New recipe</h2>
     <form data-action="import-link" class="form">
@@ -643,6 +693,30 @@ const actions = {
     }
     store.change({ type: 'toggleItem', id: item.id, done: !item.done });
   },
+  'job-toggle'(el) {
+    const { jobs } = store.state('apartment');
+    const job = jobs.find((j) => j.id === el.dataset.id);
+    if (!job) return;
+    const had = home.earned(jobs);
+    const op = { type: 'jobDone', id: job.id, done: !job.done, at: store.nowISO() };
+    freshPiece = null;
+    clearTimeout(actions['job-toggle'].timer);
+    if (op.done) {
+      const have = home.earned(jobs.map((j) => (j === job ? { ...j, done: true, doneAt: op.at } : j)));
+      freshPiece = have.find((id) => !had.includes(id)) || null;
+      if (freshPiece) {
+        const friend = home.newcomer(have.length);
+        toast(`You got ${home.pieceName(freshPiece)}!${friend ? ` And ${friend} moved in.` : ''}`);
+        // Only the picture is redrawn, so typing in the add box isn't interrupted.
+        actions['job-toggle'].timer = setTimeout(() => { freshPiece = null; const w = $('.world'); if (w && route().page === 'apartment') w.innerHTML = apartmentPicture(store.state('apartment').jobs); }, 2600);
+        if (matchMedia('(prefers-reduced-motion: no-preference)').matches) window.scrollTo({ top: 0, behavior: 'smooth' }); else window.scrollTo(0, 0);
+      } else cheer(crew.friendById(job.id));
+    }
+    store.change(op);
+  },
+  'job-edit'(el, e) { e.stopPropagation(); jobSheet(el.dataset.id); },
+  'job-remove'(el, e) { e.stopPropagation(); store.change({ type: 'jobRemove', id: el.dataset.id }); },
+  'jobs-tidy'() { store.change({ type: 'jobsTidy', ids: store.state('apartment').jobs.filter((j) => j.done).map((j) => j.id) }); },
   favourite(el, e) {
     e.stopPropagation();
     const r = findRecipe(el.dataset.id);
@@ -885,6 +959,24 @@ const forms = {
     cheer('berry');
     toast('Added. It\'ll be in Google Calendar soon.');
   },
+  'job-add'(form) {
+    const title = store.cleanJob(form.job.value);
+    if (!title) return;
+    if (store.openJob(store.state('apartment'), title)) { toast('That\'s already on the list'); return; }
+    form.job.value = '';
+    store.change({ type: 'jobAdd', job: { id: store.newId(), title } });
+    $('form[data-action="job-add"] input')?.focus();
+  },
+  'job-save'(form) {
+    const job = store.state('apartment').jobs.find((j) => j.id === form.dataset.id);
+    const title = store.cleanJob(form.job.value);
+    if (job && title) {
+      // Only a room picked by hand is saved. Otherwise Jarvis goes on working it out from the words.
+      const room = form.room.value !== form.dataset.was ? form.room.value : job.room || null;
+      store.change({ type: 'jobSave', id: job.id, title, room });
+    }
+    closeSheet();
+  },
   async 'save-settings'(form) {
     store.saveSettings({ owner: form.owner.value, repo: form.repo.value, token: form.token.value });
     try {
@@ -967,7 +1059,7 @@ document.addEventListener('input', (e) => {
 let lastRender = '';
 store.onChange(() => {
   // Avoid re-rendering (and losing typing) when only the save status changed.
-  const key = JSON.stringify([cal.todayKey(), store.state('shopping'), store.state('recipes'), store.state('plan'), store.state('reminders'), store.state('calendar'), store.state('choices')]);
+  const key = JSON.stringify([cal.todayKey(), store.state('shopping'), store.state('recipes'), store.state('plan'), store.state('reminders'), store.state('calendar'), store.state('choices'), store.state('apartment')]);
   if (key !== lastRender) { lastRender = key; if (!sheetRoot.classList.contains('open')) render(); }
   renderStatus();
   if (!store.status.syncing) store.checkCalendar();

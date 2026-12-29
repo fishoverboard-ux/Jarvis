@@ -94,6 +94,28 @@ svg.friend.big { width: 110px; height: 121px; margin: 0 auto 6px; }
 @keyframes ff { 50% { opacity: .25; } }
 @keyframes fade { 0%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 
+/* The little apartment. Pieces pop in when they arrive, and a few things keep moving. */
+.cog { text-align: center; }
+.cog svg { width: 24px; height: 24px; margin-top: 9px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@media (prefers-reduced-motion: no-preference) {
+  .apartment .fresh { transform-box: fill-box; transform-origin: 50% 100%; animation: movein .9s .35s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+  .apartment .mate { animation: bob 2.6s ease-in-out infinite; }
+  .apartment .mate.m1 { animation-delay: -.9s; }
+  .apartment .mate.m2 { animation-delay: -1.7s; }
+  .apartment .twinkle { animation: ff 2.4s ease-in-out infinite; }
+  .apartment .twinkle:nth-of-type(4n), .apartment .twinkle:nth-of-type(4n + 1) { animation-delay: -1.2s; }
+  .apartment .lit { animation: lit 3.6s ease-in-out infinite; }
+  .apartment .steam { animation: rise 2.4s ease-out infinite; }
+  .apartment .bubbly { animation: rise 3s ease-out infinite; }
+  .apartment .bubbly:nth-of-type(2n) { animation-delay: -1.4s; }
+  .apartment .purr { transform-box: fill-box; transform-origin: 50% 100%; animation: purr 3s ease-in-out infinite; }
+}
+@keyframes movein { from { opacity: 0; transform: translateY(-46px) scale(.5); } }
+@keyframes bob { 50% { transform: translateY(-7px); } }
+@keyframes lit { 50% { opacity: .65; } }
+@keyframes rise { 0% { opacity: 0; transform: translateY(5px); } 35% { opacity: 1; } 100% { opacity: 0; transform: translateY(-13px); } }
+@keyframes purr { 50% { transform: scaleY(1.07); } }
+
 /* Lists */
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .list li { display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 14px; min-height: 54px; background: var(--card); border-radius: 18px; box-shadow: 0 3px 0 var(--line); }
