@@ -132,18 +132,31 @@ def _recent(iso, minutes):
     return (datetime.now(timezone.utc) - t).total_seconds() < minutes * 60
 
 
+MAIN_LIST = "big"
+
+
+def _on_main_list(data, item):
+    """Same rule as the web app: no list, or one that has been removed, means the main list."""
+    listed = item.get("list") or MAIN_LIST
+    known = {entry["id"] for entry in data.get("lists") or []}
+    return listed == MAIN_LIST or bool(known and listed not in known)
+
+
 def add_items(data, names, note=None):
-    # Skip names already on the list, and ones added in the last hour even if ticked off since:
+    """Adds to the main list. The other lists (e.g. toiletries) are left alone."""
+    # Skip names already on that list, and ones added in the last hour even if ticked off since:
     # the Siri Shortcut re-sends anything it couldn't confirm, so the same words can arrive twice.
+    # Siri's own recent items count even if they have been moved to another list since.
     have = {i["name"].strip().lower() for i in data["items"]
-            if not i.get("done") or _recent(i.get("addedAt"), 60)}
+            if _on_main_list(data, i) and (not i.get("done") or _recent(i.get("addedAt"), 60))
+            or i.get("via") == "siri" and _recent(i.get("addedAt"), 60)}
     added = []
     for raw in names:
         name = clean(raw)
         if not name or name.lower() in have:
             continue
         have.add(name.lower())
-        data["items"].append({"id": new_id(), "name": name, "note": note, "done": False,
+        data["items"].append({"id": new_id(), "name": name, "note": note, "list": MAIN_LIST, "via": "siri", "done": False,
                               "addedAt": now(), "doneAt": None})
         added.append(name)
     return added
