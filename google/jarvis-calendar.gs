@@ -21,7 +21,7 @@ function doPost(e) {
       jarvis: 1,
       calendar: calendar.getId(),
       added: added,
-      events: calendar.getEvents(new Date(ask.from), new Date(ask.to)).map(tryDescribe).filter(Boolean),
+      events: describeAll(calendar.getEvents(new Date(ask.from), new Date(ask.to))),
     };
   } catch (err) {
     reply = { jarvis: 1, error: String(err) };
@@ -29,13 +29,19 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(reply)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// Leaves out events you've declined, and any Google can't describe, so one odd event never hides the rest.
-function tryDescribe(event) {
-  try {
-    return event.getMyStatus() === CalendarApp.GuestStatus.NO ? null : describe(event);
-  } catch (err) {
-    return null;
-  }
+// Leaves out events you've declined. One or two odd events that can't be read are skipped, but if
+// more fail then Google is having trouble, so stop and let Jarvis keep the copy it already has.
+function describeAll(events) {
+  var out = [], failed = 0;
+  events.forEach(function (event) {
+    try {
+      if (event.getMyStatus() !== CalendarApp.GuestStatus.NO) out.push(describe(event));
+    } catch (err) {
+      failed++;
+      if (failed > 2 || failed === events.length) throw err;
+    }
+  });
+  return out;
 }
 
 function day(date) {

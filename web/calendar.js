@@ -53,7 +53,8 @@ const isOvernight = (e) => e.last > e.first && (e.allDay || e.to - e.from >= 16 
 function awayFor(e, choices) {
   if (Object.hasOwn(choices.away, e.id)) return choices.away[e.id];
   if (e.last > e.first && STAY.test(e.title)) return true;
-  return isOvernight(e) && !TRAVEL.test(e.title) ? null : false;
+  const oneJourney = TRAVEL.test(e.title) && daysBetween(e.first, e.last) <= 1;
+  return isOvernight(e) && !oneJourney ? null : false;
 }
 
 // Overlapping stays count as one trip, and a flight the day before or after a trip is part of it.
@@ -144,7 +145,7 @@ export function whenText(e, day) {
 }
 
 function eventRow(e, day, choices) {
-  const away = !e.waiting && isOvernight(e) ? awayFor(e, choices) : null;
+  const away = !e.waiting && (isOvernight(e) || (e.last > e.first && STAY.test(e.title))) ? awayFor(e, choices) : null;
   return `<li class="event ${e.waiting ? 'waiting' : ''}">${crew.friend(kindFor(e), e.waiting ? 'sleep' : 'happy', 'friend mini')}
     <span class="label">${esc(e.title)}<small>${esc(whenText(e, day))}${e.last > e.first ? ` · ${esc(nice(e.first))} to ${esc(nice(e.last))}` : ''}</small>
     ${e.place && !/^https?:/i.test(e.place) ? `<small>${esc(e.place)}</small>` : ''}

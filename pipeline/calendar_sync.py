@@ -41,7 +41,7 @@ def ask_google(url, add):
     body = json.dumps({"from": (now - timedelta(days=DAYS_BACK)).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
                        "to": (now + timedelta(days=DAYS_AHEAD)).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
                        "add": add}).encode()
-    reason, odd_page = "", False
+    reason, odd_pages = "", 0
     for attempt in range(3):
         if attempt:
             time.sleep(5 * attempt)
@@ -56,7 +56,7 @@ def ask_google(url, add):
         except ValueError:
             # A web page instead of data: a passing Google error, or (if it keeps happening)
             # its sign-in page, because access isn't set to "Anyone".
-            reason, odd_page = "Google sent a page instead of the calendar", True
+            reason, odd_pages = "Google sent a page instead of the calendar", odd_pages + 1
         except (OSError, http.client.HTTPException) as err:
             reason = type(err).__name__
         else:
@@ -65,7 +65,7 @@ def ask_google(url, add):
             if not reply.get("error"):
                 return reply
             reason = "the Google script had a problem"
-    if odd_page:
+    if odd_pages == 3:
         raise LinkProblem(reason)
     raise ConnectionError(reason)
 
