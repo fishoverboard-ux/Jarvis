@@ -580,7 +580,7 @@ function jobSheet(id) {
   if (!job) return;
   const room = home.roomOf(job);
   openSheet(`<h2>Edit job</h2>
-    <form class="form" data-action="job-save" data-id="${esc(job.id)}" data-was="${esc(room)}">
+    <form class="form" data-action="job-save" data-id="${esc(job.id)}" data-title="${esc(job.title)}" data-was="${esc(room)}">
       <label>Job<input name="job" value="${esc(job.title)}" data-noautofocus="1" maxlength="120" autocomplete="off" enterkeyhint="done"></label>
       <label>Room<select name="room">${[['any', 'Anywhere'], ...Object.entries(home.ROOMS)].map(([k, name]) => `<option value="${k}" ${k === room ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
       <button class="primary">Save</button>
@@ -977,7 +977,7 @@ const forms = {
     if (job && title) {
       // Only a room picked by hand is saved. Otherwise Jarvis goes on working it out from the words.
       const op = { type: 'jobSave', id: job.id };
-      if (title !== job.title) op.title = title;
+      if (title !== form.dataset.title) op.title = title;
       if (form.room.value !== form.dataset.was) op.room = form.room.value;
       if (op.title || op.room) store.change(op);
     }
