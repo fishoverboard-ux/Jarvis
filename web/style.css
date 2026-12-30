@@ -146,6 +146,24 @@ button.tick { background: none; box-shadow: none !important; padding: 0; width: 
 .del.edit { font-size: 17px; }
 .del { background: none; box-shadow: none !important; color: var(--muted); font-size: 15px; width: 40px; height: 40px; line-height: 40px; margin: -4px 0; border-radius: 50%; }
 
+/* Urgent: burgundy, never bright red */
+:root { --urgent: #7d1b3a; --urgent-bg: #fae6ec; --urgent-line: #b0647c; --urgent-text: #7d1b3a; }
+@media (prefers-color-scheme: dark) { :root { --urgent: #8f2346; --urgent-bg: #4c1029; --urgent-line: #a34463; --urgent-text: #ffdbe5; } }
+.list li.item.urgent { background: var(--urgent-bg); box-shadow: 0 3px 0 var(--urgent-line), 0 0 0 1.5px var(--urgent-line) inset; }
+.item.urgent .label, .item.urgent .label small, .item.urgent .del, .item.urgent .chevron { color: var(--urgent-text); }
+.item.urgent:not(.chosen) .check { border-color: var(--urgent-line); }
+.badge.urgentbadge { align-self: flex-start; margin: 3px 0 1px; background: var(--urgent); color: #fff; }
+.urgentpick { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 2px; }
+.urgentchip { display: inline-flex; align-items: center; gap: 8px; }
+.urgentchip .box { width: 18px; height: 18px; border-radius: 6px; border: 2px solid var(--urgent-line); display: grid; place-items: center; flex: none; }
+.chip.urgentchip.on { background: var(--urgent); color: #fff; box-shadow: 0 2px 0 #4f0d22; }
+.urgentchip.on .box { border-color: #fff; }
+.urgentchip.on .box::after { content: ""; width: 9px; height: 5px; border: solid #fff; border-width: 0 0 2.2px 2.2px; transform: translateY(-1px) rotate(-45deg); }
+.chip.hasurgent::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--urgent); box-shadow: 0 0 0 1.5px #fff; }
+.urgentoffer { border: 1.5px solid var(--urgent-line); }
+.urgentoffer p { margin: 0 0 12px; font-weight: 700; }
+.urgentoffer p:last-child { margin: 0; }
+
 /* Sits just above the tab bar while picking items to move. */
 .movebar { position: fixed; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 728px; margin: 0 auto; display: flex; gap: 10px; z-index: 4; padding: 10px; border-radius: 24px; background: var(--card); box-shadow: 0 6px 24px rgba(160,30,90,.28); }
 .movebar .primary { flex: 1; }
@@ -307,8 +325,8 @@ button.cell.chosen { box-shadow: 0 0 0 2.5px var(--accent) inset; }
 
 /* At night, white on light pink is hard to read, so filled pink things go deeper. */
 @media (prefers-color-scheme: dark) {
-  .chip.on, .heart.on, .heartbtn.on, .badge, .tabbar a.active svg { background: #c93d82; }
-  .chip.on, .heartbtn.on, .tabbar a.active svg { box-shadow: 0 3px 0 #8e2459; }
+  .chip.on:not(.urgentchip), .heart.on, .heartbtn.on, .badge:not(.urgentbadge), .tabbar a.active svg { background: #c93d82; }
+  .chip.on:not(.urgentchip), .heartbtn.on, .tabbar a.active svg { box-shadow: 0 3px 0 #8e2459; }
 }
 
 @media print {

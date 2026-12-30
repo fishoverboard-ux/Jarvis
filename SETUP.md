@@ -62,6 +62,19 @@ before at 9 AM, on the day at 9 AM, 1 PM and 4 PM, then every day at midday for 
 When it's done, say **"Hey Siri, Jarvis done"** and pick it, or tap **Done** in the Reminders tab (that opens the Shortcuts app
 for a moment). Either way every nudge for it stops. The alerts come from the Reminders app: a home-screen web app can't send its own.
 
+### Urgent reminders
+
+Tick **Urgent** when you add something to a shopping list or to Apartment (or later: ✎ on a shopping item, or open the job), and
+**Needs doing today** if it can't wait. Then tap **Turn on reminders** once, in the home-screen Jarvis, and allow notifications.
+A hello from Jarvis arrives within a minute or two to show it works. These come from Jarvis itself, not Apple's Reminders:
+
+- **Urgent:** about 9 AM and 7:30 PM, every day until it's ticked off.
+- **Urgent today:** about 9 AM, 12:30, 4 PM and 7:30 PM. If it isn't done that day, it carries on as urgent.
+
+Everything urgent comes in one notification. GitHub sends them, and it can run up to half an hour or so early or late. Settings (the cog) has a test button and an off switch.
+
+**Already set up before urgent reminders existed?** Copy `data-repo/.github/workflows/urgent-alerts.yml` into the same folder of your data repo.
+
 ### Calendar
 
 Links Jarvis to one Google Calendar, so it can show your events, add new ones, and mention weekend plans and trips.

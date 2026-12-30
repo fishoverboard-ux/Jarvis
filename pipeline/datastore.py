@@ -18,6 +18,8 @@ DEFAULTS = {
     "recipes.json": {"version": 1, "recipes": []},
     "plan.json": {"version": 1, "meals": []},
     "reminders.json": {"version": 1, "reminders": []},
+    "apartment.json": {"version": 1, "jobs": []},
+    "alerts.json": {"version": 1, "devices": [], "lastSent": None},
     "calendar.json": {"version": 1, "updatedAt": None, "problem": None, "calendar": None, "events": []},
     "calendar-choices.json": {"version": 1, "away": {}, "add": []},
     "instagram-import.json": {"version": 1, "pausedUntil": None, "refusedInRow": [], "items": []},
@@ -135,6 +137,7 @@ def _recent(iso, minutes):
 
 
 MAIN_LIST = "big"
+STARTING_LISTS = {"big": "Big shop", "little": "Little shop", "toiletries": "Toiletries"}
 
 
 def _on_main_list(data, item):
