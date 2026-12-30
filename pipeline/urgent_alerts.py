@@ -28,13 +28,18 @@ CONTACT = "mailto:jarvis@users.noreply.github.com"  # Apple insists on one
 MOST_NAMES = 6
 
 
-def slot_at(now):
-    """The reminder due at this moment as (its name, whether it includes "soon" things), or None."""
+def slot_at(now, last_soon=None):
+    """The reminder due at this moment as (its name, the "soon" reminder to send with it if any), or None.
+
+    If GitHub missed the morning run, or the send failed, "soon" things go with the next one instead."""
     clock = now.strftime("%H:%M")
     if clock >= QUIET_FROM:
         return None
     due = [s for s in SLOTS if s[0] <= clock]
-    return (f"{now:%Y-%m-%d} {due[-1][0]}", due[-1][1]) if due else None
+    if not due:
+        return None
+    soon = max(f"{now:%Y-%m-%d} {start}" for start, with_soon in due if with_soon)
+    return f"{now:%Y-%m-%d} {due[-1][0]}", soon if soon != last_soon else None
 
 
 def is_today(thing, today):
@@ -117,17 +122,17 @@ def main():
     if not alerts["devices"]:
         print("No phone has reminders turned on")
         return
-    slot = None
+    slot = soon = None
     if test:
         payload = {"title": "Hello from Jarvis!", "body": "Urgent reminders will pop up here, just like this.", "go": "#/shopping"}
     else:
         now = datetime.now(HOME)
-        due = slot_at(now)
+        due = slot_at(now, alerts.get("lastSoon"))
         if not due or alerts.get("lastSent") == due[0]:
             print("Nothing due now")
             return
-        slot, with_soon = due
-        things = urgent_things(datastore.load("shopping.json"), datastore.load("apartment.json"), f"{now:%Y-%m-%d}", with_soon)
+        slot, soon = due
+        things = urgent_things(datastore.load("shopping.json"), datastore.load("apartment.json"), f"{now:%Y-%m-%d}", bool(soon))
         if not things:
             print("Nothing urgent")
             return
@@ -138,6 +143,8 @@ def main():
         data["devices"] = [d for d in data["devices"] if d["id"] not in gone]
         if slot and sent:
             data["lastSent"] = slot
+            if soon:
+                data["lastSoon"] = soon
 
     if gone or slot and sent:
         datastore.update("alerts.json", note, "Urgent reminder sent" if sent else "Forget a phone that stopped listening")

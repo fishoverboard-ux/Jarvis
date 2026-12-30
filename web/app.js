@@ -170,7 +170,9 @@ function islandFor(items) {
 
 // Whether what's being added is urgent: '', 'soon' or 'today'. Back to not urgent after each add.
 let addLevel = '';
-const ADDED = { soon: 'Added as urgent', today: 'Added as urgent for today' };
+const addedAs = (lvl) => (lvl === 'soon' ? 'Added as urgent'
+  : new Date().getHours() < 19 ? 'Added as urgent for today'
+  : 'Added as urgent. Today\'s last reminder has gone, so the next one is in the morning.');
 
 // The list being looked at. Remembered on this phone, so Jarvis reopens on the same one.
 let openList = localStorage.getItem('jarvis.openList') || store.MAIN_LIST;
@@ -1071,7 +1073,7 @@ const forms = {
     const lvl = addLevel;
     addLevel = '';
     store.change({ type: 'addItems', list: current().list.id, urgent: urgent.toSave(lvl), items: names.map((name) => ({ id: store.newId(), name })) });
-    if (lvl) toast(ADDED[lvl]);
+    if (lvl) toast(addedAs(lvl));
     $('form.add input[name=item]')?.focus(); // the list was redrawn, so focus the new box
   },
   'import-link'(form) {
@@ -1101,9 +1103,11 @@ const forms = {
     if (same && !lvl) { toast('That\'s already on the list'); return; }
     form.job.value = '';
     addLevel = '';
-    if (same) store.change({ type: 'jobUrgent', id: same.id, urgent: urgent.toSave(lvl) });
-    else store.change({ type: 'jobAdd', job: { id: store.newId(), title, urgent: urgent.toSave(lvl) } });
-    if (lvl) toast(same ? 'That was already on the list. It\'s urgent now.' : ADDED[lvl]);
+    if (same) { // never made less urgent by adding it again
+      if (urgent.level(same) !== 'today') store.change({ type: 'jobUrgent', id: same.id, urgent: urgent.toSave(lvl) });
+      else render();
+    } else store.change({ type: 'jobAdd', job: { id: store.newId(), title, urgent: urgent.toSave(lvl) } });
+    if (lvl) toast(same ? 'That was already on the list. It\'s urgent now.' : addedAs(lvl));
     $('form[data-action="job-add"] input')?.focus();
   },
   'note-save'(form) {

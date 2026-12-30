@@ -575,6 +575,8 @@ export async function testAlerts() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ref: 'main', inputs: { test: 'true' } }),
   });
+  if (res.status === 404) throw new Error('The urgent reminders workflow isn\'t in your data repo yet. Ask Claude to add it.');
+  if (res.status === 403) throw new Error('Check your token has Actions: Read and write.');
   if (!res.ok) throw new ApiError(res.status);
 }
 
