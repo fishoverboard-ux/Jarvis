@@ -1,9 +1,10 @@
 // Versioned with index.html and sw.js, so a phone never mixes files from two releases.
-import * as store from './store.js?v=11';
-import * as crew from './crew.js?v=11';
-import * as cal from './calendar.js?v=11';
-import * as home from './apartment.js?v=11';
-import * as notes from './notes.js?v=11';
+import * as store from './store.js?v=12';
+import * as crew from './crew.js?v=12';
+import * as cal from './calendar.js?v=12';
+import * as home from './apartment.js?v=12';
+import * as notes from './notes.js?v=12';
+import * as urgent from './urgent.js?v=12';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -167,6 +168,12 @@ function islandFor(items) {
   return `${crew.island({ growth: items.length ? got / items.length : 0, friends, cheer: cheering, label: esc(caption) })}<p class="caption">${esc(caption)}</p>`;
 }
 
+// Whether what's being added is urgent: '', 'soon' or 'today'. Back to not urgent after each add.
+let addLevel = '';
+const addedAs = (lvl) => (lvl === 'soon' ? 'Added as urgent'
+  : new Date().getHours() < 19 ? 'Added as urgent for today'
+  : 'Added as urgent. Today\'s last reminder has gone, so the next one is in the morning.');
+
 // The list being looked at. Remembered on this phone, so Jarvis reopens on the same one.
 let openList = localStorage.getItem('jarvis.openList') || store.MAIN_LIST;
 {
@@ -194,7 +201,7 @@ function renderShopping() {
   const { d, lists, list, items } = current();
   // Only lists with something on them get a tab, plus the open one. "+ List" reaches the rest.
   const tabs = lists.filter((l) => l.id === list.id || store.itemsOn(d, l.id).length);
-  const toBuy = items.filter((i) => !i.done);
+  const toBuy = urgent.mostUrgentFirst(items.filter((i) => !i.done));
   const got = items.filter((i) => i.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
   if (selecting) selecting = new Set(items.map((i) => i.id).filter((id) => selecting.has(id))); // some may have gone
   if (!items.length) selecting = null;
@@ -202,23 +209,25 @@ function renderShopping() {
     const kind = crew.exactFriend(i.name);
     if (selecting) {
       const on = selecting.has(i.id);
-      return `<li class="item ${on ? 'chosen' : ''}" data-action="select-item" data-id="${esc(i.id)}">
-        <span class="check"></span><span class="label">${esc(i.name)}${i.note ? `<small>for ${esc(i.note)}</small>` : ''}</span></li>`;
+      return `<li class="item ${on ? 'chosen' : ''} ${urgent.cls(i)}" data-action="select-item" data-id="${esc(i.id)}">
+        <span class="check"></span><span class="label">${esc(i.name)}${urgent.badge(i)}${i.note ? `<small>for ${esc(i.note)}</small>` : ''}</span></li>`;
     }
-    return `<li class="item ${i.done ? 'done' : ''}" data-action="toggle" data-id="${esc(i.id)}">
-      <span class="check"></span><span class="label">${esc(i.name)}${i.note ? `<small>for ${esc(i.note)}</small>` : ''}</span>
+    return `<li class="item ${i.done ? 'done' : ''} ${urgent.cls(i)}" data-action="toggle" data-id="${esc(i.id)}">
+      <span class="check"></span><span class="label">${esc(i.name)}${urgent.badge(i)}${i.note ? `<small>for ${esc(i.note)}</small>` : ''}</span>
       ${kind ? crew.friend(kind, i.done ? 'cheer' : 'happy', 'friend mini') : ''}
       <button class="icon del edit" data-action="edit-item" data-id="${esc(i.id)}" aria-label="Edit ${esc(i.name)}">✎\uFE0E</button>
       <button class="icon del" data-action="delete-item" data-id="${esc(i.id)}" aria-label="Remove ${esc(i.name)}">✕</button></li>`;
   };
   main.innerHTML = `${header('Shopping', `<button class="icon" data-action="share-list" aria-label="Share">⇪</button>${COG}`)}
     <div class="chips lists">${tabs.map((l) => {
-      const left = store.itemsOn(d, l.id).filter((i) => !i.done).length;
-      return `<button class="chip ${l.id === list.id ? 'on' : ''}" data-action="open-list" data-id="${esc(l.id)}" aria-pressed="${l.id === list.id}">${esc(l.name)}${left ? ` <span class="count">${left}</span>` : ''}</button>`;
+      const open = store.itemsOn(d, l.id).filter((i) => !i.done);
+      const left = open.length;
+      return `<button class="chip ${l.id === list.id ? 'on' : ''} ${open.some(urgent.cls) ? 'hasurgent' : ''}" data-action="open-list" data-id="${esc(l.id)}" aria-pressed="${l.id === list.id}">${esc(l.name)}${left ? ` <span class="count">${left}</span>` : ''}</button>`;
     }).join('')}<button class="chip" data-action="lists">+ List</button></div>
     <div class="world">${islandFor(items)}</div>
     ${selecting ? '' : calendarNotes(['big', 'little'].includes(list.id))}
     <form class="add" data-action="add-item"><input name="item" placeholder="Add to ${esc(list.name)}…" autocomplete="off" enterkeyhint="done"><button class="primary">Add</button></form>
+    ${selecting ? '' : urgent.picker(addLevel) + urgent.offer(d.items)}
     <div class="buttons">
       <button data-action="copy-list" ${toBuy.length ? '' : 'disabled'}>Copy list for Claude</button>
       ${items.length && !selecting ? '<button data-action="select-start">Move items</button>' : ''}
@@ -442,20 +451,21 @@ function apartmentPicture(jobs) {
 
 function renderApartment() {
   const { jobs } = store.state('apartment');
-  const open = jobs.filter((j) => !j.done);
+  const open = urgent.mostUrgentFirst(jobs.filter((j) => !j.done));
   const done = jobs.filter((j) => j.done && !j.hidden).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
   const row = (j) => {
     const room = home.ROOMS[home.roomOf(j)];
     const kept = notes.notesOf(j).length;
     const small = [room, kept && `${kept} saved`].filter(Boolean).join(' · ');
-    return `<li class="item job ${j.done ? 'done' : ''}" data-action="job-open" data-id="${esc(j.id)}">
+    return `<li class="item job ${j.done ? 'done' : ''} ${urgent.cls(j)}" data-action="job-open" data-id="${esc(j.id)}">
       <button class="tick" data-action="job-toggle" data-id="${esc(j.id)}" role="checkbox" aria-checked="${!!j.done}" aria-label="${esc(j.title)}"><span class="check"></span></button>
-      <a class="label" href="#/job/${esc(j.id)}">${esc(j.title)}${small ? `<small>${esc(small)}</small>` : ''}</a>
+      <a class="label" href="#/job/${esc(j.id)}">${esc(j.title)}${urgent.badge(j)}${small ? `<small>${esc(small)}</small>` : ''}</a>
       <span class="chevron" aria-hidden="true">›</span></li>`;
   };
   main.innerHTML = `${header('Apartment')}
     <div class="world">${apartmentPicture(jobs)}</div>
     <form class="add" data-action="job-add"><input name="job" placeholder="Add a job…" maxlength="120" autocomplete="off" enterkeyhint="done" aria-label="Job to add"><button class="primary">Add</button></form>
+    ${urgent.picker(addLevel)}${urgent.offer(jobs)}
     ${open.length || done.length ? '' : '<p class="empty">Nothing to do yet. Add a job, like “Paint bathroom door”. Bathroom jobs furnish the bathroom, kitchen jobs the kitchen, and so on.</p>'}
     ${open.length ? `<h2>To do (${open.length})</h2><ul class="list">${open.map(row).join('')}</ul>` : ''}
     ${done.length ? `<h2>Done (${done.length}) <button class="link" data-action="jobs-tidy">Tidy away</button></h2><ul class="list">${done.map(row).join('')}</ul><p class="muted center">Tidying away keeps your furniture.</p>` : ''}`;
@@ -483,11 +493,13 @@ function renderJob(id) {
   main.innerHTML = `${back}
     <section class="card jobcard"><h1>${esc(job.title)}</h1>
       <p class="meta">${esc([room, job.done && 'Done'].filter(Boolean).join(' · '))}</p>
+      ${job.done ? '' : urgent.picker(urgent.level(job), job.id)}
       <div class="buttons">
         <button class="${job.done ? '' : 'primary'}" data-action="job-finish" data-id="${esc(job.id)}">${job.done ? 'Not done after all' : 'Mark as done'}</button>
         <button data-action="job-edit" data-id="${esc(job.id)}">Edit</button>
         <button class="danger" data-action="job-remove" data-id="${esc(job.id)}">Remove</button>
       </div></section>
+    ${urgent.offer([job])}
     <button class="primary wide" data-action="note-new" data-id="${esc(job.id)}">+ Add a link or note</button>
     ${kept.length ? notes.grouped(kept).map(([name, list]) => `<h2>${esc(name)} (${list.length})</h2><ul class="list">${list.map((n) => noteRow(n, job.id)).join('')}</ul>`).join('')
       : `<div class="empty">${crew.friend('pip', 'happy', 'friend big')}<p>Keep everything for this job here: things to buy, how-to videos, measurements, paint colours.</p></div>`}`;
@@ -506,6 +518,7 @@ function renderSettings() {
       <button class="primary">Save and connect</button>
       <p class="muted">Your token is kept only on this phone. The setup guide explains how to make one.</p>
     </form>
+    ${urgent.settingsCard()}
     <section class="card">
       <h2>For your Shortcuts</h2>
       <p class="muted">Tap to copy, then paste into the Shortcut as the guide describes.</p>
@@ -606,6 +619,7 @@ function itemSheet(id) {
     <form class="form" data-action="item-save" data-id="${esc(item.id)}">
       <label>Item<input name="item" value="${esc(item.name)}" data-noautofocus="1" maxlength="80" autocomplete="off" enterkeyhint="done"></label>
       <label>List<select name="list">${store.shoppingLists(d).map((l) => `<option value="${esc(l.id)}" ${l === on ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+      ${urgent.select(urgent.level(item))}
       <button class="primary">Save</button>
     </form>
     <button class="wide" data-action="close-sheet">Cancel</button>`);
@@ -740,6 +754,16 @@ async function importLink(url, existingId) {
   go(`#/recipe/${job.id}`);
 }
 
+// The sign-up has to be on GitHub before GitHub can send anything to it.
+async function testAlerts(message) {
+  try {
+    await store.sync();
+    if (store.status.error) throw new Error(store.status.error);
+    await store.testAlerts();
+    toast(message);
+  } catch (err) { toast(`Couldn't send a test just now. ${err instanceof TypeError ? 'You seem to be offline.' : err.message}`); }
+}
+
 const actions = {
   toggle(el) {
     const item = store.state('shopping').items.find((i) => i.id === el.dataset.id);
@@ -775,6 +799,22 @@ const actions = {
     }
     store.change(op);
   },
+  'urgent-pick'(el) {
+    const { id, chip } = el.dataset;
+    if (!id) { addLevel = urgent.nextLevel(addLevel, chip); render(); return; }
+    const job = findJob(id);
+    if (job) store.change({ type: 'jobUrgent', id, urgent: urgent.toSave(urgent.nextLevel(urgent.level(job), chip)) });
+  },
+  async 'alerts-on'(el) {
+    el.disabled = true;
+    try {
+      await urgent.turnOn();
+      render();
+      await testAlerts('Reminders are on. A hello from Jarvis should pop up in a minute.');
+    } catch (err) { toast(err.message || 'Couldn\'t turn on reminders'); render(); }
+  },
+  async 'alerts-off'() { await urgent.turnOff(); render(); toast('Urgent reminders are off for this phone'); },
+  async 'alerts-test'() { await testAlerts('A hello from Jarvis should pop up in a minute.'); },
   'job-open'(el) { go(`#/job/${el.dataset.id}`); },
   // From the job's own page. Finishing goes back to the apartment, to see what arrived.
   'job-finish'(el) {
@@ -1017,7 +1057,9 @@ const forms = {
     if (!name) { toast('Type a name, or remove the item with ✕'); return; }
     if (!item) { toast('That item was removed'); closeSheet(); return; }
     const moved = !store.itemsOn(d, list).includes(item);
-    if (name === item.name && !moved) { closeSheet(); return; } // nothing changed
+    // Before any move: if the item then joins its twin on that list, the twin becomes urgent too.
+    if (form.urgent.value !== urgent.level(item)) store.change({ type: 'itemUrgent', id: item.id, urgent: urgent.toSave(form.urgent.value) });
+    if (name === item.name && !moved) { closeSheet(); return; } // nothing else changed
     const merges = store.twinOn(d, list, item, name);
     store.change({ type: 'renameItem', id: item.id, name, ...(moved ? { list } : {}) });
     if (merges) toast(`${name} is already on ${listName(list)}`);
@@ -1028,7 +1070,10 @@ const forms = {
     const names = store.splitItems(form.item.value);
     if (!names.length) return;
     form.item.value = '';
-    store.change({ type: 'addItems', list: current().list.id, items: names.map((name) => ({ id: store.newId(), name })) });
+    const lvl = addLevel;
+    addLevel = '';
+    store.change({ type: 'addItems', list: current().list.id, urgent: urgent.toSave(lvl), items: names.map((name) => ({ id: store.newId(), name })) });
+    if (lvl) toast(addedAs(lvl));
     $('form.add input[name=item]')?.focus(); // the list was redrawn, so focus the new box
   },
   'import-link'(form) {
@@ -1053,9 +1098,16 @@ const forms = {
   'job-add'(form) {
     const title = store.cleanJob(form.job.value);
     if (!title) return;
-    if (store.openJob(store.state('apartment'), title)) { toast('That\'s already on the list'); return; }
+    const lvl = addLevel;
+    const same = store.openJob(store.state('apartment'), title);
+    if (same && !lvl) { toast('That\'s already on the list'); return; }
     form.job.value = '';
-    store.change({ type: 'jobAdd', job: { id: store.newId(), title } });
+    addLevel = '';
+    if (same) { // never made less urgent by adding it again
+      if (urgent.level(same) !== 'today') store.change({ type: 'jobUrgent', id: same.id, urgent: urgent.toSave(lvl) });
+      else render();
+    } else store.change({ type: 'jobAdd', job: { id: store.newId(), title, urgent: urgent.toSave(lvl) } });
+    if (lvl) toast(same ? 'That was already on the list. It\'s urgent now.' : addedAs(lvl));
     $('form[data-action="job-add"] input')?.focus();
   },
   'note-save'(form) {
@@ -1193,12 +1245,19 @@ document.addEventListener('input', (e) => {
 let lastRender = '';
 store.onChange(() => {
   // Avoid re-rendering (and losing typing) when only the save status changed.
-  const key = JSON.stringify([cal.todayKey(), store.state('shopping'), store.state('recipes'), store.state('plan'), store.state('reminders'), store.state('calendar'), store.state('choices'), store.state('apartment')]);
+  const key = JSON.stringify([cal.todayKey(), store.state('shopping'), store.state('recipes'), store.state('plan'), store.state('reminders'), store.state('calendar'), store.state('choices'), store.state('apartment'), store.state('alerts').devices]);
   if (key !== lastRender) { lastRender = key; if (!sheetRoot.classList.contains('open')) render(); }
   renderStatus();
   if (!store.status.syncing) store.checkCalendar();
 });
-window.addEventListener('hashchange', () => { selecting = null; closeSheet(false); render(); window.scrollTo(0, 0); });
+// An urgent reminder opens the list its item is on: #/shopping/<list>
+function openLinkedList() {
+  const { page, id } = route();
+  if (page !== 'shopping' || !id) return;
+  showList(id);
+  history.replaceState(null, '', '#/shopping');
+}
+window.addEventListener('hashchange', () => { openLinkedList(); selecting = null; addLevel = ''; closeSheet(false); render(); window.scrollTo(0, 0); });
 
 // Keep checking while Jarvis is reading a recipe, and redraw the recipe
 // pages when one gets stuck (but never while the user is typing).
@@ -1220,6 +1279,7 @@ let ticks = 0;
 
 // Links shared into Jarvis: index.html?url=…
 const shared = new URLSearchParams(location.search).get('url');
+openLinkedList();
 render();
 store.sync();
 if (shared && store.isConfigured()) {
@@ -1236,6 +1296,9 @@ if ('serviceWorker' in navigator) {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
     if (hadController && !reloaded && !typing && !sheetRoot.classList.contains('open')) { reloaded = true; location.reload(); }
   });
+  // Tapping a reminder while Jarvis is already open.
+  navigator.serviceWorker.addEventListener('message', (e) => { if (/^#\//.test(e.data?.go || '')) go(e.data.go); });
+  urgent.stillOn();
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
     .then((reg) => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); }))
     .catch(() => {});

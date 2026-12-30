@@ -1,0 +1,47 @@
+name: Urgent reminders
+
+# Sends a notification to your phone about anything marked urgent in Jarvis.
+# GitHub usually starts these about half an hour late, so they're set to about 25 minutes early.
+# Keep the times in step with SLOTS in pipeline/urgent_alerts.py.
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "true sends a hello instead"
+        required: false
+        default: "false"
+  schedule:
+    - cron: "35 8 * * *"
+      timezone: "Europe/London"
+    - cron: "5 12 * * *"
+      timezone: "Europe/London"
+    - cron: "35 15 * * *"
+      timezone: "Europe/London"
+    - cron: "5 19 * * *"
+      timezone: "Europe/London"
+
+permissions:
+  contents: write
+
+# One at a time, so the same reminder never goes twice. Hellos don't wait for (or replace) reminders.
+concurrency:
+  group: urgent-alerts-${{ inputs.test == 'true' && 'test' || 'send' }}
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.JARVIS_CODE_REPO || format('{0}/jarvis', github.repository_owner) }}
+          path: .jarvis-code
+      - name: Send
+        env:
+          TEST: ${{ inputs.test }}
+          JARVIS_DATA_DIR: ${{ github.workspace }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pywebpush==2.5.0
+          "$RUNNER_TEMP/venv/bin/python" .jarvis-code/pipeline/urgent_alerts.py

@@ -1,10 +1,10 @@
 // Keeps the app itself available offline. Your data always comes from GitHub.
 // Bump CACHE whenever the app's files change, and keep VERSION in step with
 // the ?v= on style.css and app.js in index.html and on the imports in app.js,
-// calendar.js and apartment.js.
-const CACHE = 'jarvis-v11';
-const VERSION = '11';
-const SHELL = ['./', './index.html', `./style.css?v=${VERSION}`, `./app.js?v=${VERSION}`, `./store.js?v=${VERSION}`, `./crew.js?v=${VERSION}`, `./calendar.js?v=${VERSION}`, `./apartment.js?v=${VERSION}`, `./notes.js?v=${VERSION}`, './manifest.webmanifest', './icons/apple-touch-icon.png'];
+// calendar.js, apartment.js and urgent.js.
+const CACHE = 'jarvis-v12';
+const VERSION = '12';
+const SHELL = ['./', './index.html', `./style.css?v=${VERSION}`, `./app.js?v=${VERSION}`, `./store.js?v=${VERSION}`, `./crew.js?v=${VERSION}`, `./calendar.js?v=${VERSION}`, `./apartment.js?v=${VERSION}`, `./notes.js?v=${VERSION}`, `./urgent.js?v=${VERSION}`, './manifest.webmanifest', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   // cache: 'reload' skips the browser's own short-term cache, so a new
@@ -36,4 +36,21 @@ self.addEventListener('fetch', (e) => {
       .then((hit) => hit || (navigate ? caches.match('./') : undefined))
       .then((hit) => hit || Response.error()))
   );
+});
+
+// Urgent reminders, sent by pipeline/urgent_alerts.py. Something must be shown every time, or
+// the iPhone stops letting Jarvis send any.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data.json(); } catch { /* shown as a plain reminder */ }
+  e.waitUntil(self.registration.showNotification(d.title || 'Something urgent to do', { body: d.body || 'Open Jarvis to see it.', icon: './icons/icon-192.png', data: { go: d.go || '#/shopping' } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const go = e.notification.data?.go || '#/shopping';
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((open) => {
+    if (!open.length) return self.clients.openWindow(new URL(`./${go}`, self.registration.scope).href);
+    open[0].postMessage({ go });
+    return open[0].focus();
+  }));
 });

@@ -10,6 +10,7 @@ export const FILES = {
   plan: 'data/plan.json',
   reminders: 'data/reminders.json',
   apartment: 'data/apartment.json', // jobs around the apartment
+  alerts: 'data/alerts.json', // phones to send urgent reminders to
   // Choices are read first: the workflow writes the calendar first, so a new event is never missing from both.
   choices: 'data/calendar-choices.json',
   calendar: 'data/calendar.json', // written by the calendar workflow, only read here
@@ -21,6 +22,7 @@ const DEFAULTS = {
   plan: { version: 1, meals: [] },
   reminders: { version: 1, reminders: [] },
   apartment: { version: 1, jobs: [] },
+  alerts: { version: 1, devices: [], lastSent: null },
   calendar: { version: 1, updatedAt: null, problem: null, calendar: null, events: [] },
   choices: { version: 1, away: {}, add: [] },
 };
@@ -216,10 +218,19 @@ export function twinOn(d, listId, item, name = item.name) {
   const same = itemsOn(d, listId).find((i) => i.id !== item.id && !i.done && shoppingKey(i.name) === shoppingKey(name));
   return same && (!item.note || item.note === same.note) ? same : null;
 }
+// Something urgent is saved as 'soon' or, if it has to be done today, that day (see urgent.js).
+// When two become one, the more pressing of the two is kept.
+function moreUrgent(a, b) {
+  const days = [a, b].filter((u) => u && u !== 'soon').sort();
+  return days.pop() || a || b || null;
+}
 // Merging is decided here, against the newest copy, so an item is only dropped if its twin is really still there.
 function place(d, item, list, name = item.name) {
-  if (twinOn(d, list, item, name)) d.items = d.items.filter((i) => i !== item);
-  else Object.assign(item, { name, list });
+  const twin = twinOn(d, list, item, name);
+  if (twin) {
+    if (item.urgent) twin.urgent = moreUrgent(twin.urgent, item.urgent);
+    d.items = d.items.filter((i) => i !== item);
+  } else Object.assign(item, { name, list });
 }
 
 export function cleanItem(text) {
@@ -247,14 +258,23 @@ const REDUCERS = {
     op.items.forEach((it) => {
       const name = cleanItem(it.name);
       // Skip an item already saved (a save retried after a lost reply) or already on this list.
-      if (!name || ids.has(it.id) || have.has(shoppingKey(name))) return;
+      if (!name || ids.has(it.id)) return;
+      if (have.has(shoppingKey(name))) {
+        const same = op.urgent && itemsOn(d, list).find((i) => !i.done && shoppingKey(i.name) === shoppingKey(name));
+        if (same) same.urgent = moreUrgent(same.urgent, op.urgent);
+        return;
+      }
       have.add(shoppingKey(name));
-      d.items.push({ id: it.id, name, note: it.note || null, list, done: false, addedAt: op.at, doneAt: null });
+      d.items.push({ id: it.id, name, note: it.note || null, list, done: false, addedAt: op.at, doneAt: null, ...(op.urgent && { urgent: op.urgent }) });
     });
   },
   toggleItem(d, op) {
     const item = d.items.find((i) => i.id === op.id);
     if (item) { item.done = op.done; item.doneAt = op.done ? op.at : null; }
+  },
+  itemUrgent(d, op) {
+    const item = d.items.find((i) => i.id === op.id);
+    if (item) item.urgent = op.urgent;
   },
   renameItem(d, op) {
     const item = d.items.find((i) => i.id === op.id);
@@ -317,11 +337,15 @@ const REDUCERS = {
     const title = cleanJob(op.job.title);
     // Not matched by title here: dropping one would also lose a tick made to it while offline.
     if (!title || d.jobs.some((j) => j.id === op.job.id)) return;
-    d.jobs.push({ id: op.job.id, title, room: null, done: false, addedAt: op.at, doneAt: null });
+    d.jobs.push({ id: op.job.id, title, room: null, done: false, addedAt: op.at, doneAt: null, ...(op.job.urgent && { urgent: op.job.urgent }) });
   },
   jobDone(d, op) {
     const j = d.jobs.find((x) => x.id === op.id);
     if (j && j.done !== op.done) { j.done = op.done; j.doneAt = op.done ? op.at : null; if (!op.done) delete j.hidden; }
+  },
+  jobUrgent(d, op) {
+    const j = d.jobs.find((x) => x.id === op.id);
+    if (j) j.urgent = op.urgent;
   },
   jobSave(d, op) {
     const j = d.jobs.find((x) => x.id === op.id);
@@ -357,6 +381,9 @@ const REDUCERS = {
   calAdd(d, op) { if (!d.add.some((e) => e.id === op.event.id)) d.add.push({ ...op.event, at: op.at }); },
   calRetry(d, op) { const e = d.add.find((x) => x.id === op.id); if (e) { delete e.error; delete e.tries; e.at = op.at; } },
   calCancel(d, op) { d.add = d.add.filter((e) => e.id !== op.id); },
+  // phones that want urgent reminders
+  alertsOn(d, op) { d.devices = [...d.devices.filter((x) => x.id !== op.device.id && x.id !== op.replaces), { ...op.device, addedAt: op.at }]; },
+  alertsOff(d, op) { d.devices = d.devices.filter((x) => x.id !== op.id); },
 };
 
 const FILE_OF = {
@@ -367,6 +394,7 @@ const FILE_OF = {
   reminderDone: 'reminders', reminderDelete: 'reminders',
   jobAdd: 'apartment', jobDone: 'apartment', jobSave: 'apartment', jobRemove: 'apartment', jobsTidy: 'apartment',
   noteAdd: 'apartment', noteSave: 'apartment', noteRemove: 'apartment',
+  itemUrgent: 'shopping', jobUrgent: 'apartment', alertsOn: 'alerts', alertsOff: 'alerts',
   calAway: 'choices', calAdd: 'choices', calRetry: 'choices', calCancel: 'choices',
 };
 
@@ -467,7 +495,7 @@ function scheduleSync(delay = 400) {
   syncTimer = setTimeout(sync, delay);
 }
 
-const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan', reminders: 'Update reminders', apartment: 'Update apartment jobs', choices: 'Update calendar choices' };
+const MESSAGES = { shopping: 'Update shopping list', recipes: 'Update recipes', plan: 'Update meal plan', reminders: 'Update reminders', apartment: 'Update apartment jobs', choices: 'Update calendar choices', alerts: 'Update urgent reminders' };
 
 // Only one save runs at a time. If something changes while a save is
 // running, it goes up straight after, and anyone waiting on sync() waits
@@ -538,6 +566,18 @@ async function runSync() {
     persist();
     notify();
   }
+}
+
+// Asks for a hello notification, to show that urgent reminders reach this phone.
+export async function testAlerts() {
+  const res = await api('actions/workflows/urgent-alerts.yml/dispatches', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ref: 'main', inputs: { test: 'true' } }),
+  });
+  if (res.status === 404) throw new Error('The urgent reminders workflow isn\'t in your data repo yet. Ask Claude to add it.');
+  if (res.status === 403) throw new Error('Check your token has Actions: Read and write.');
+  if (!res.ok) throw new ApiError(res.status);
 }
 
 // Asks GitHub to check Google Calendar: soon when a new event is waiting to go,

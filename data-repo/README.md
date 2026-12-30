@@ -8,6 +8,7 @@ them by hand.
 - `data/recipes.json`: recipe book
 - `data/plan.json`: meal plan
 - `data/apartment.json`: jobs around the apartment
+- `data/alerts.json`: phones that get urgent reminders, with the key for sending to each. Keep it private
 - `data/calendar.json`: copy of the linked Google Calendar
 - `data/calendar-choices.json`: which events mean you're away, and new events on their way to Google
 - `data/instagram-import.json`: Instagram saved posts waiting to be imported (if you started an import)
